@@ -13,6 +13,13 @@ namespace TeklifApp.Core
     // ====================================================================
     //  Harici paketsiz basit .xlsx yazıcı (stil + birleştirme + görsel)
     // ====================================================================
+    /// <summary>Excel formülü (başında = yok) + önbellekteki sonuç değeri.</summary>
+    public class XF
+    {
+        public string F; public double V;
+        public XF(string f, double v) { F = f; V = v; }
+    }
+
     public class XSheet
     {
         public string Name = "Sayfa";
@@ -79,15 +86,19 @@ namespace TeklifApp.Core
             return sb.ToString();
         }
 
+        static bool nb;   // true: hücre kenarlıkları yazılmaz ("Çizgileri kaldır")
+
         static string X(int font, int fill, int border, int nf, string h, string v, bool wrap)
         {
+            if (nb) border = 0;
             string al = (h == "" && v == "" && !wrap) ? "" :
                 "<alignment" + (h != "" ? " horizontal=\"" + h + "\"" : "") + (v != "" ? " vertical=\"" + v + "\"" : "") + (wrap ? " wrapText=\"1\"" : "") + "/>";
             return "<xf numFmtId=\"" + nf + "\" fontId=\"" + font + "\" fillId=\"" + fill + "\" borderId=\"" + border + "\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\">" + al + "</xf>";
         }
 
-        public static void Save(string path, List<XSheet> sheets, string moneyFmt)
+        public static void Save(string path, List<XSheet> sheets, string moneyFmt, bool noBorders = false)
         {
+            nb = noBorders;
             if (File.Exists(path)) File.Delete(path);
             using (var fs = File.Create(path))
             using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
@@ -138,7 +149,7 @@ namespace TeklifApp.Core
                         add("xl/drawings/_rels/drawing" + n + ".xml.rels", drRels.ToString());
                     }
                 }
-                wb.Append("</sheets></workbook>");
+                wb.Append("</sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>");
                 wbRels.Append("<Relationship Id=\"rId" + (sheets.Count + 1) + "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>");
                 ct.Append("</Types>");
                 add("[Content_Types].xml", ct.ToString());
@@ -173,6 +184,8 @@ namespace TeklifApp.Core
                     {
                         string rf = U.ColName(c.Key) + r; object v = c.Value.Key; int st = c.Value.Value;
                         if (v == null) sb.Append("<c r=\"" + rf + "\" s=\"" + st + "\"/>");
+                        else if (v is XF)
+                            sb.Append("<c r=\"" + rf + "\" s=\"" + st + "\"><f>" + SecurityElement.Escape(((XF)v).F) + "</f><v>" + ((XF)v).V.ToString("R", U.INV) + "</v></c>");
                         else if (v is double || v is int || v is float)
                             sb.Append("<c r=\"" + rf + "\" s=\"" + st + "\"><v>" + Convert.ToDouble(v).ToString("R", U.INV) + "</v></c>");
                         else if (v is DateTime)
@@ -274,12 +287,17 @@ namespace TeklifApp.Core
         {
             string path = Path.Combine(Desktop, SafeName(m.ProjeAdi) + "_" + DateTime.Now.ToString("dd.MM.yyyy_HH.mm") + ".xlsx");
             var s = App.Settings;
+            int nc = m.Categories.Count, n = m.Lines.Count;
+            int firstRow = 12, lastRow = Math.Max(12, 11 + n);
+            // Teklif 2 sayfasındaki kabul tablosu: A=Kategori, B=Faaliyet, C=Nakliye, D=Montaj, E=Toplam oran
+            int rateHdr = nc + 5, rateFirst = nc + 6, rateLast = nc + 5 + Math.Max(1, nc);
+            string rateRange = "'Teklif 2'!$A$" + rateFirst + ":$E$" + rateLast;
+            Func<string, double> rateOf = key => { var c = m.Categories.FirstOrDefault(x => string.Equals(x.Key, key, StringComparison.OrdinalIgnoreCase)); return c == null ? 0 : c.Total; };
 
             // ---------------- Sayfa 1: Teklif ----------------
             var sh = new XSheet { Name = "Teklif" };
-            double[] w = { 3.5, 2.66, 20.5, 11, 27.5, 6.83, 13.5, 13.5, 13.5, 13.5, 14.66, 1.66, 11, 14, 14, 14, 15, 9 };
+            double[] w = { 3.5, 2.66, 20.5, 11, 27.5, 6.83, 13.5, 13.5, 13.5, 13.5, 14.66, 1.66, 11, 14, 14, 14, 15, 9, 1.66, 13, 13, 14 };
             for (int i = 0; i < w.Length; i++) sh.ColWidth[i] = w[i];
-            // piksel konumları (görseller için): genişlik(px) = chars*7+5
             double[] px = new double[w.Length + 1];
             for (int i = 0; i < w.Length; i++) px[i + 1] = px[i] + Math.Truncate(w[i] * 7 + 5);
             double rowY = 0; var ry = new Dictionary<int, double>();
@@ -307,28 +325,43 @@ namespace TeklifApp.Core
             for (int i = 0; i < 10; i++) sh.Set(10, 1 + i, m.L(hk[i]), XlsxWriter.HDR);
             string[] ih = { "İSKONTO ORANI", "ÜRÜN KODU", "MALZEME", "İŞÇİLİK", "NİHAİ MALİYET", "KAR" };
             for (int i = 0; i < 6; i++) sh.Set(10, 12 + i, ih[i], XlsxWriter.IHDR);
+            // formüllerin girdisi olan yardımcı sütunlar (T, U, V)
+            sh.Set(10, 19, "BİRİM MALZEME", XlsxWriter.IHDR); sh.Set(10, 20, "BİRİM İŞÇİLİK", XlsxWriter.IHDR); sh.Set(10, 21, "KATEGORİ", XlsxWriter.IHDR);
             setH(11, 3);
             for (int c = 1; c <= 10; c++) sh.Set(11, c, null, XlsxWriter.BAND);
 
-            int row = 12;
-            for (int n = 0; n < m.Lines.Count; n++, row++)
+            int row = firstRow;
+            for (int i = 0; i < n; i++, row++)
             {
-                var l = m.Lines[n];
+                var l = m.Lines[i];
                 setH(row, 60);
-                sh.Set(row, 1, n + 1, XlsxWriter.INT); sh.Set(row, 2, null, XlsxWriter.CELL_C);
+                sh.Set(row, 1, i + 1, XlsxWriter.INT); sh.Set(row, 2, null, XlsxWriter.CELL_C);
                 sh.Set(row, 3, l.Kod, XlsxWriter.CELL_L);
                 sh.Set(row, 4, l.Tanim + (string.IsNullOrEmpty(l.Aciklama) ? "" : " ------- " + l.Aciklama), XlsxWriter.CELL_L);
                 sh.Set(row, 5, l.Qty, XlsxWriter.INT); sh.Set(row, 6, l.Material, XlsxWriter.CELL_C); sh.Set(row, 7, l.ProductGroup, XlsxWriter.CELL_C);
-                sh.Set(row, 8, l.List, XlsxWriter.MONEY); sh.Set(row, 9, l.Unit, XlsxWriter.MONEY); sh.Set(row, 10, l.Total, XlsxWriter.MONEY);
+                // I: liste fiyatı (girdi)  |  J: iskontolu = liste x (1 - iskonto)  |  K: toplam = miktar x iskontolu
+                sh.Set(row, 8, l.List, XlsxWriter.MONEY);
+                sh.Set(row, 9, new XF("I" + row + "*(1-M" + row + ")", l.Unit), XlsxWriter.MONEY);
+                sh.Set(row, 10, new XF("F" + row + "*J" + row, l.Total), XlsxWriter.MONEY);
+                // M: iskonto oranı (girdi) | N: kod | O: malzeme = birim malzeme x miktar | P: işçilik | Q: nihai maliyet | R: kar
+                double um = l.Qty > 0 ? l.Mat / l.Qty : 0, ui = l.Qty > 0 ? l.Isc / l.Qty : 0;
                 sh.Set(row, 12, l.Discount, XlsxWriter.PCT); sh.Set(row, 13, l.Kod, XlsxWriter.CELL_C);
-                sh.Set(row, 14, l.Mat, XlsxWriter.MONEY); sh.Set(row, 15, l.Isc, XlsxWriter.MONEY); sh.Set(row, 16, l.Nihai, XlsxWriter.MONEY); sh.Set(row, 17, l.Kar, XlsxWriter.PCT);
+                sh.Set(row, 14, new XF("T" + row + "*F" + row, l.Mat), XlsxWriter.MONEY);
+                sh.Set(row, 15, new XF("U" + row + "*F" + row, l.Isc), XlsxWriter.MONEY);
+                sh.Set(row, 16, new XF("(O" + row + "+P" + row + ")*(1+IFERROR(VLOOKUP(V" + row + "," + rateRange + ",5,FALSE),0))", l.Nihai), XlsxWriter.MONEY);
+                sh.Set(row, 17, new XF("IF(Q" + row + "=0,0,K" + row + "/Q" + row + "-1)", l.Kar), XlsxWriter.PCT);
+                sh.Set(row, 19, um, XlsxWriter.MONEY); sh.Set(row, 20, ui, XlsxWriter.MONEY); sh.Set(row, 21, l.Kategori, XlsxWriter.CELL_C);
                 string ext; var d = ReadImage(l.Kod, out ext);
                 AddImage(sh, d, ext, px[2] + 20, ry[row] + 4, px[3] - px[2] - 40, 60 * 96 / 72 - 8);
             }
-            // toplamlar (I:J birleşik etiket, K değer) + dahili toplamlar sütunların hemen altında
+            // toplamlar
             string[] tl = { m.L("sumTotal"), "%" + (m.KdvRate * 100).ToString("0.##", U.TR) + " " + m.L("vat"), m.L("grand") };
-            double[] tv = { m.Toplam, m.Kdv, m.Genel };
             int tr0 = row;
+            string kdv = m.KdvRate.ToString("R", U.INV);
+            object[] tv = {
+                new XF("SUM(K" + firstRow + ":K" + lastRow + ")", m.Toplam),
+                new XF("K" + tr0 + "*" + kdv, m.Kdv),
+                new XF("K" + tr0 + "+K" + (tr0 + 1), m.Genel) };
             for (int i = 0; i < 3; i++)
             {
                 int r = tr0 + i; setH(r, 20.25);
@@ -336,7 +369,10 @@ namespace TeklifApp.Core
                 sh.Merge(r, 8, r, 9, tl[i], XlsxWriter.TOT); sh.Set(r, 10, tv[i], XlsxWriter.MONEY);
             }
             sh.Merge(tr0, 12, tr0, 13, "TOPLAM", XlsxWriter.TOT);
-            sh.Set(tr0, 14, m.Mat, XlsxWriter.MONEY); sh.Set(tr0, 15, m.Isc, XlsxWriter.MONEY); sh.Set(tr0, 16, m.Nihai, XlsxWriter.MONEY); sh.Set(tr0, 17, m.Kar, XlsxWriter.PCT);
+            sh.Set(tr0, 14, new XF("SUM(O" + firstRow + ":O" + lastRow + ")", m.Mat), XlsxWriter.MONEY);
+            sh.Set(tr0, 15, new XF("SUM(P" + firstRow + ":P" + lastRow + ")", m.Isc), XlsxWriter.MONEY);
+            sh.Set(tr0, 16, new XF("SUM(Q" + firstRow + ":Q" + lastRow + ")", m.Nihai), XlsxWriter.MONEY);
+            sh.Set(tr0, 17, new XF("IF(Q" + tr0 + "=0,0,K" + tr0 + "/Q" + tr0 + "-1)", m.Kar), XlsxWriter.PCT);
             string we; var wide = ReadFile(s.WideLogo, out we);
             AddImage(sh, wide, we, px[1] + 10, ry[tr0] + 4, px[10] - px[1] - 20, 20.25 * 3 * 96 / 72 - 8);
             int nr = tr0 + 3;
@@ -352,34 +388,54 @@ namespace TeklifApp.Core
                 for (int i = 0; i < fimgs.Count; i++) AddImage(sh, fimgs[i].Item1, fimgs[i].Item2, px[1] + 10 + i * slot, ry[fr] + 4, slot - 8, hh);
             }
 
-            // ---------------- Sayfa 2: Teklif 2 ----------------
+            // ---------------- Sayfa 2: Teklif 2 (kategori özeti + kabuller) ----------------
             var s2 = new XSheet { Name = "Teklif 2" };
             double[] w2 = { 22, 14, 20, 20, 20, 22, 14 };
             for (int i = 0; i < w2.Length; i++) s2.ColWidth[i] = w2[i];
             string[] h2 = { "Kategori", "Toplam Adet", "Toplam Teklif Tutarı", "Toplam Maliyet", "Toplam İşçilik", "Toplam Nihai Maliyet", "Toplam Kar" };
             s2.RowHeight[1] = 30;
             for (int i = 0; i < 7; i++) s2.Set(1, i, h2[i], XlsxWriter.HDR);
+            string rg = "$" + firstRow + ":$"; // yardımcı
+            Func<string, string> col = c => "Teklif!$" + c + "$" + firstRow + ":$" + c + "$" + lastRow;
             int r2 = 2; double tq = 0, tt = 0, tm = 0, ti = 0, tn = 0;
             foreach (var c in m.Categories)
             {
                 var ls = m.Lines.Where(x => string.Equals(x.Kategori, c.Key, StringComparison.OrdinalIgnoreCase)).ToList();
                 double q = ls.Sum(x => x.Qty), t = ls.Sum(x => x.Total), mm = ls.Sum(x => x.Mat), ii = ls.Sum(x => x.Isc), nn = (mm + ii) * (1 + c.Total);
-                s2.Set(r2, 0, c.Key, XlsxWriter.CELL_L); s2.Set(r2, 1, q, XlsxWriter.INT); s2.Set(r2, 2, t, XlsxWriter.MONEY); s2.Set(r2, 3, mm, XlsxWriter.MONEY);
-                s2.Set(r2, 4, ii, XlsxWriter.MONEY); s2.Set(r2, 5, nn, XlsxWriter.MONEY); s2.Set(r2, 6, nn == 0 ? 0 : t / nn - 1, XlsxWriter.PCT);
+                s2.Set(r2, 0, c.Key, XlsxWriter.CELL_L);
+                s2.Set(r2, 1, new XF("SUMIF(" + col("V") + ",$A" + r2 + "," + col("F") + ")", q), XlsxWriter.INT);
+                s2.Set(r2, 2, new XF("SUMIF(" + col("V") + ",$A" + r2 + "," + col("K") + ")", t), XlsxWriter.MONEY);
+                s2.Set(r2, 3, new XF("SUMIF(" + col("V") + ",$A" + r2 + "," + col("O") + ")", mm), XlsxWriter.MONEY);
+                s2.Set(r2, 4, new XF("SUMIF(" + col("V") + ",$A" + r2 + "," + col("P") + ")", ii), XlsxWriter.MONEY);
+                s2.Set(r2, 5, new XF("(D" + r2 + "+E" + r2 + ")*(1+IFERROR(VLOOKUP($A" + r2 + ",$A$" + rateFirst + ":$E$" + rateLast + ",5,FALSE),0))", nn), XlsxWriter.MONEY);
+                s2.Set(r2, 6, new XF("IF(F" + r2 + "=0,0,C" + r2 + "/F" + r2 + "-1)", nn == 0 ? 0 : t / nn - 1), XlsxWriter.PCT);
                 tq += q; tt += t; tm += mm; ti += ii; tn += nn; r2++;
             }
-            s2.Set(r2, 0, "TOPLAM", XlsxWriter.TOT); s2.Set(r2, 1, tq, XlsxWriter.INT); s2.Set(r2, 2, tt, XlsxWriter.MONEY); s2.Set(r2, 3, tm, XlsxWriter.MONEY);
-            s2.Set(r2, 4, ti, XlsxWriter.MONEY); s2.Set(r2, 5, tn, XlsxWriter.MONEY); s2.Set(r2, 6, tn == 0 ? 0 : tt / tn - 1, XlsxWriter.PCT);
-            r2 += 3;
-            s2.Set(r2, 0, "Kabuller", XlsxWriter.HDR); s2.Set(r2, 1, "Faaliyet", XlsxWriter.HDR); s2.Set(r2, 2, "Nakliye", XlsxWriter.HDR); s2.Set(r2, 3, "Montaj", XlsxWriter.HDR);
-            r2++;
+            int c1 = 2, c2 = r2 - 1;
+            s2.Set(r2, 0, "TOPLAM", XlsxWriter.TOT);
+            s2.Set(r2, 1, new XF("SUM(B" + c1 + ":B" + c2 + ")", tq), XlsxWriter.INT);
+            s2.Set(r2, 2, new XF("SUM(C" + c1 + ":C" + c2 + ")", tt), XlsxWriter.MONEY);
+            s2.Set(r2, 3, new XF("SUM(D" + c1 + ":D" + c2 + ")", tm), XlsxWriter.MONEY);
+            s2.Set(r2, 4, new XF("SUM(E" + c1 + ":E" + c2 + ")", ti), XlsxWriter.MONEY);
+            s2.Set(r2, 5, new XF("SUM(F" + c1 + ":F" + c2 + ")", tn), XlsxWriter.MONEY);
+            s2.Set(r2, 6, new XF("IF(F" + r2 + "=0,0,C" + r2 + "/F" + r2 + "-1)", tn == 0 ? 0 : tt / tn - 1), XlsxWriter.PCT);
+
+            // kabuller tablosu: burayı değiştirince Teklif sayfasındaki nihai maliyet/kar formülleri otomatik güncellenir
+            s2.Set(rateHdr - 1, 0, "KABULLER — oranları değiştirince Teklif sayfası otomatik hesaplanır", XlsxWriter.PLAIN);
+            string[] rh = { "Kategori", "Faaliyet", "Nakliye", "Montaj", "Toplam Oran", "Gösterilen Ad" };
+            for (int i = 0; i < rh.Length; i++) s2.Set(rateHdr, i, rh[i], XlsxWriter.HDR);
+            int rr = rateFirst;
             foreach (var c in m.Categories)
             {
-                s2.Set(r2, 0, c.Name, XlsxWriter.CELL_L); s2.Set(r2, 1, c.Faaliyet, XlsxWriter.PCT); s2.Set(r2, 2, c.Nakliye, XlsxWriter.PCT); s2.Set(r2, 3, c.Montaj, XlsxWriter.PCT); r2++;
+                s2.Set(rr, 0, c.Key, XlsxWriter.CELL_L);
+                s2.Set(rr, 1, c.Faaliyet, XlsxWriter.PCT); s2.Set(rr, 2, c.Nakliye, XlsxWriter.PCT); s2.Set(rr, 3, c.Montaj, XlsxWriter.PCT);
+                s2.Set(rr, 4, new XF("B" + rr + "+C" + rr + "+D" + rr, c.Total), XlsxWriter.PCT);
+                s2.Set(rr, 5, c.Name, XlsxWriter.CELL_L);
+                rr++;
             }
 
             string sym = m.Cur == "TL" ? "₺" : m.Cur == "USD" ? "$" : "€";
-            XlsxWriter.Save(path, new List<XSheet> { sh, s2 }, "\"" + sym + "\"#,##0.00");
+            XlsxWriter.Save(path, new List<XSheet> { sh, s2 }, "\"" + sym + "\"#,##0.00", m.NoBorders);
             return path;
         }
 
