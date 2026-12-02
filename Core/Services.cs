@@ -230,6 +230,7 @@ namespace TeklifApp.Core
             sb.AppendLine("rd /s /q \"" + work + "\"");
             File.WriteAllText(cmd, sb.ToString(), new UTF8Encoding(false));
 
+            AppInfo.MarkInstalled(info.Version);   // yeni sürüm kaydedilir: yeniden başlayınca "güncel" görünür
             progress?.Invoke("Kuruluyor, uygulama yeniden başlatılacak...");
             Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + cmd + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
         }
