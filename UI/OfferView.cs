@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using TeklifApp.Core;
+
+namespace TeklifApp.UI
+{
+    /// <summary>
+    /// Teklif sekmesi: PDF ve Excel ile aynı çizim motorunu kullanır (ekran = PDF görünümü).
+    /// Sol: yazdırılan alan (B–K). Sağ: dahili maliyet sütunları (PDF'e girmez). Hücrelere tıklayarak düzenlenir.
+    /// </summary>
+    public class OfferView : UserControl
+    {
+        SheetCanvas canvas;
+        Label lblInfo;
+
+        public OfferView()
+        {
+            Dock = DockStyle.Fill;
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 6, 8, 4), Tag = "panel" };
+            bar.Controls.Add(Theme.MakeButton("💾  Teklifi Kaydet", (s, e) => SaveOffer()));
+            bar.Controls.Add(Theme.MakeButton("📄  PDF'e Kaydet", async (s, e) => await Do(() => OfferExport.Pdf(SheetModel.FromLive()), "PDF"), true));
+            bar.Controls.Add(Theme.MakeButton("📊  Excel'e Aktar", async (s, e) => await Do(() => OfferExport.Excel(SheetModel.FromLive()), "Excel"), true));
+            bar.Controls.Add(Theme.MakeButton("🖼  Görselleri Kaydet", (s, e) => SaveImages(), true));
+            bar.Controls.Add(Theme.MakeButton("🎞  Alt Görseller", (s, e) => EditFooter(), true));
+            bar.Controls.Add(Theme.MakeButton("🗑  Temizle", (s, e) => ClearAll(), true));
+            lblInfo = new Label { AutoSize = true, Margin = new Padding(12, 10, 0, 0), Tag = "sub" };
+            bar.Controls.Add(lblInfo);
+
+            canvas = new SheetCanvas();
+            canvas.Edited += Canvas_Edited;
+            canvas.FooterClicked += EditFooter;
+            Controls.Add(canvas);
+            Controls.Add(bar);
+
+            App.Changed += OnChanged;
+            Disposed += (s, e) => App.Changed -= OnChanged;
+            Theme.Apply(this);
+            Refresh_();
+        }
+
+        void OnChanged(string why)
+        {
+            if (IsDisposed) return;
+            if (why == "theme") { Theme.Apply(this); canvas.Redraw(); return; }
+            if (why == "offer" || why == "currency" || why == "rates" || why == "settings" || why.StartsWith("data:")) Refresh_();
+        }
+
+        void Refresh_()
+        {
+            SheetRenderer.ClearImageCache();
+            canvas.SetModel(SheetModel.FromLive(), true, true);
+            string ed = App.Offer.EditingId == null ? "" : "   |   ✏ Kayıtlı teklif düzenleniyor";
+            lblInfo.Text = "Sol: yazdırılan alan   |   Sağ koyu başlıklı: dahili maliyet (PDF'e girmez)   |   Hücreye tıklayarak düzenleyin" + ed;
+        }
+
+        void Canvas_Edited(string id, string text)
+        {
+            var o = App.Offer;
+            var m = SheetModel.FromLive();
+            if (id.StartsWith("f:"))
+            {
+                switch (id)
+                {
+                    case "f:proj": o.ProjeAdi = text; break;
+                    case "f:no": o.ProjeNo = text; break;
+                    case "f:cust": o.Musteri = text; break;
+                    case "f:auth": o.Yetkili = text; break;
+                    case "f:tel": o.MusteriTel = text; break;
+                    case "f:mail": o.MusteriEposta = text; break;
+                    case "f:sales": o.SatisYoneticisi = text; break;
+                }
+            }
+            else if (id == "note") o.NoteOverride = text;
+            else
+            {
+                string[] p = id.Split(':'); int i;
+                if (p.Length == 2 && int.TryParse(p[1], out i) && i >= 0 && i < m.Lines.Count)
+                {
+                    var st = o.Lines[m.Lines[i].Kod];
+                    double d;
+                    if (p[0] == "q") st.Qty = U.TryNum(text, out d) && d >= 0 ? d : 1;
+                    else if (p[0] == "m") st.Material = text;
+                    else if (p[0] == "g") st.ProductGroup = text;
+                    else if (p[0] == "d") st.Discount = U.TryNum(text.Replace("%", "").Trim(), out d) ? Math.Max(0, Math.Min(100, d)) / 100.0 : 0;
+                }
+            }
+            App.SaveOffer();
+            App.Raise("offer");     // Ürünler/Teklif 2 vb. de yenilenir
+        }
+
+        // ------------------------------------------------------------------ komutlar
+        void SaveOffer()
+        {
+            var m = SheetModel.FromLive();
+            if (m.Lines.Count == 0) { MessageBox.Show("Kaydedilecek ürün yok. Önce Ürünler sekmesinden ürün seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (string.IsNullOrWhiteSpace(m.ProjeAdi)) { MessageBox.Show("Lütfen önce Proje Adı girin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            string id = null;
+            if (App.Offer.EditingId != null && Archive.Items.Any(x => x.Id == App.Offer.EditingId))
+            {
+                var r = MessageBox.Show("Bu teklif Tekliflerim'den düzenleniyor.\n\nEvet: mevcut kaydın üzerine yaz\nHayır: yeni teklif olarak kaydet", "Teklifi Kaydet", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (r == DialogResult.Cancel) return;
+                if (r == DialogResult.Yes) id = App.Offer.EditingId;
+            }
+            var so = Archive.SaveLive(id);
+            App.Offer.EditingId = so.Id; App.SaveOffer();
+            App.Raise("archive");
+            MessageBox.Show("Teklif kaydedildi (" + so.UpdatedAt.ToString("dd.MM.yyyy HH:mm") + "). Tekliflerim sekmesinden görebilirsiniz.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Refresh_();
+        }
+
+        async System.Threading.Tasks.Task Do(Func<string> job, string what)
+        {
+            var m = SheetModel.FromLive();
+            if (string.IsNullOrWhiteSpace(m.ProjeAdi)) { MessageBox.Show("Proje Adı boş. Dosya adı oluşturulamadı!", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                await ImageService.PrefetchAsync(m.Lines.Select(x => x.Kod));
+                SheetRenderer.ClearImageCache();
+                string path = job();
+                Cursor = Cursors.Default;
+                MessageBox.Show(what + " masaüstüne kaydedildi:\n" + path, "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            catch (Exception ex) { Cursor = Cursors.Default; MessageBox.Show(what + " oluşturulamadı: " + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
+        async void SaveImages()
+        {
+            var m = SheetModel.FromLive();
+            if (m.Lines.Count == 0) { MessageBox.Show("Teklifte ürün yok.", "Uyarı"); return; }
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                await ImageService.PrefetchAsync(m.Lines.Select(x => x.Kod));
+                var r = OfferExport.Images(m).Split('|');
+                Cursor = Cursors.Default;
+                MessageBox.Show(r[1] + " ürün görseli masaüstündeki klasöre kaydedildi:\n" + r[0], "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Process.Start(new ProcessStartInfo(r[0]) { UseShellExecute = true });
+            }
+            catch (Exception ex) { Cursor = Cursors.Default; MessageBox.Show(ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
+        void EditFooter()
+        {
+            using (var d = new FooterDialog()) d.ShowDialog(this);
+            App.Raise("settings");
+        }
+
+        void ClearAll()
+        {
+            if (MessageBox.Show("Teklif için seçilen tüm ürünler ve girilen bilgiler temizlensin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            App.Offer.Lines.Clear(); App.Offer.EditingId = null;
+            App.Offer.ProjeAdi = App.Offer.ProjeNo = App.Offer.Musteri = App.Offer.Yetkili = App.Offer.MusteriTel = App.Offer.MusteriEposta = "";
+            App.Offer.NoteOverride = null;
+            App.SaveOffer(); App.Raise("offer");
+        }
+    }
+
+    /// <summary>Teklifin altındaki görsel/ikon şeridini düzenler: ekle, sil, sırala.</summary>
+    public class FooterDialog : Form
+    {
+        ListBox list;
+        public FooterDialog()
+        {
+            Text = "Alt Görseller ve İkonlar"; Size = new Size(640, 420); StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false;
+            list = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
+            Fill();
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(8) };
+            bar.Controls.Add(Theme.MakeButton("➕ Ekle", (s, e) =>
+            {
+                using (var o = new OpenFileDialog { Filter = "Görseller|*.png;*.jpg;*.jpeg", Multiselect = true })
+                    if (o.ShowDialog() == DialogResult.OK) { foreach (var f in o.FileNames) App.Settings.FooterImages.Add(f); Save(); }
+            }));
+            bar.Controls.Add(Theme.MakeButton("➖ Sil", (s, e) => { if (list.SelectedIndex >= 0) { App.Settings.FooterImages.RemoveAt(list.SelectedIndex); Save(); } }, true));
+            bar.Controls.Add(Theme.MakeButton("▲ Yukarı", (s, e) => Move(-1), true));
+            bar.Controls.Add(Theme.MakeButton("▼ Aşağı", (s, e) => Move(1), true));
+            Controls.Add(list); Controls.Add(bar);
+            Controls.Add(new Label { Dock = DockStyle.Top, Height = 34, Text = "  Teklifin hemen altında soldan sağa bu sırayla görünür (PNG/JPG).", Padding = new Padding(0, 8, 0, 0), Tag = "sub" });
+            Theme.Apply(this);
+        }
+        void Fill() { int i = list.SelectedIndex; list.Items.Clear(); foreach (var f in App.Settings.FooterImages) list.Items.Add(f); if (i >= 0 && i < list.Items.Count) list.SelectedIndex = i; }
+        void Save() { App.SaveSettings(); SheetRenderer.ClearImageCache(); Fill(); }
+        void Move(int d)
+        {
+            int i = list.SelectedIndex, j = i + d; var l = App.Settings.FooterImages;
+            if (i < 0 || j < 0 || j >= l.Count) return;
+            var t = l[i]; l[i] = l[j]; l[j] = t; Save(); list.SelectedIndex = j;
+        }
+    }
+}

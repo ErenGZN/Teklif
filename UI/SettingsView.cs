@@ -1,0 +1,535 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using TeklifApp.Core;
+
+namespace TeklifApp.UI
+{
+    // ====================================================================
+    //  Şifre diyaloğu
+    // ====================================================================
+    public class PasswordDialog : Form
+    {
+        TextBox txt;
+        public PasswordDialog()
+        {
+            Text = "Ayarlar — Şifre"; FormBorderStyle = FormBorderStyle.FixedDialog; StartPosition = FormStartPosition.CenterParent;
+            MaximizeBox = false; MinimizeBox = false; ClientSize = new Size(340, 130); ShowInTaskbar = false;
+            var l = new Label { Text = "Ayarlara girmek için şifreyi giriniz:", AutoSize = true, Location = new Point(16, 16) };
+            txt = new TextBox { Location = new Point(16, 44), Width = 306, UseSystemPasswordChar = true };
+            var ok = Theme.MakeButton("Giriş", null, false, 90); ok.Location = new Point(138, 84);
+            var cancel = Theme.MakeButton("İptal", null, true, 90); cancel.Location = new Point(232, 84);
+            ok.Click += (s, e) =>
+            {
+                if (App.Settings.CheckPassword(txt.Text)) { DialogResult = DialogResult.OK; Close(); }
+                else { MessageBox.Show("Şifre hatalı.", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); txt.SelectAll(); txt.Focus(); }
+            };
+            cancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
+            AcceptButton = ok; CancelButton = cancel;
+            Controls.AddRange(new Control[] { l, txt, ok, cancel });
+            Theme.Apply(this);
+        }
+    }
+
+    // ====================================================================
+    //  Veri kaynağı ayar editörü (hem Ayarlar'da hem sekmelerdeki "Sütun Ayarları"nda kullanılır)
+    // ====================================================================
+    public class SourceConfigEditor : UserControl
+    {
+        readonly string name;
+        TextBox txtUrl, txtSheet;
+        NumericUpDown numHead, numStart;
+        DataGridView grid;
+
+        public SourceConfigEditor(string name)
+        {
+            this.name = name;
+            Dock = DockStyle.Fill;
+            var cfg = App.Settings.Src(name);
+
+            var top = new Panel { Dock = DockStyle.Top, Height = 150 };
+            top.Controls.Add(new Label { Text = "Excel bağlantısı (link veya dosya yolu)", AutoSize = true, Location = new Point(8, 8), Font = Theme.UIBold });
+            txtUrl = new TextBox { Location = new Point(8, 30), Width = 760, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Text = cfg.Url };
+            top.Controls.Add(txtUrl);
+            top.Controls.Add(new Label { Text = "Sayfa (sekme) adı — boşsa ilk sayfa", AutoSize = true, Location = new Point(8, 64), Font = Theme.UIBold });
+            txtSheet = new TextBox { Location = new Point(8, 86), Width = 240, Text = cfg.Sheet };
+            top.Controls.Add(txtSheet);
+            top.Controls.Add(new Label { Text = "Başlık satırı", AutoSize = true, Location = new Point(270, 64), Font = Theme.UIBold });
+            numHead = new NumericUpDown { Location = new Point(270, 86), Width = 80, Minimum = 1, Maximum = 1000, Value = Math.Max(1, cfg.HeaderRow) };
+            top.Controls.Add(numHead);
+            top.Controls.Add(new Label { Text = "Veri başlangıç satırı", AutoSize = true, Location = new Point(370, 64), Font = Theme.UIBold });
+            numStart = new NumericUpDown { Location = new Point(370, 86), Width = 80, Minimum = 1, Maximum = 1000, Value = Math.Max(1, cfg.DataStartRow) };
+            top.Controls.Add(numStart);
+            var save = Theme.MakeButton("💾 Kaydet", (s, e) => Save());
+            save.Location = new Point(480, 82);
+            top.Controls.Add(save);
+            top.Controls.Add(new Label { Text = "Aşağıda: verinin kaynaktaki sütun harfi ve uygulamada görünecek başlık. Örn. Ürün kodu → A, Malzeme → AB, İşçilik → AC", AutoSize = true, Location = new Point(8, 122), Tag = "sub" });
+
+            grid = new DataGridView
+            {
+                Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, ColumnHeadersHeight = 32,
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing, SelectionMode = DataGridViewSelectionMode.CellSelect
+            };
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Alan", ReadOnly = true, FillWeight = 25 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Başlık", FillWeight = 50 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Kaynak Sütun Harfi", FillWeight = 25 });
+            foreach (var c in cfg.Columns) grid.Rows.Add(c.Key, c.Title, c.Letter);
+
+            Controls.Add(grid); Controls.Add(top);
+            Theme.Apply(this);
+        }
+
+        void Save()
+        {
+            var cfg = App.Settings.Src(name);
+            for (int i = 0; i < grid.Rows.Count; i++)
+            {
+                string letter = Convert.ToString(grid.Rows[i].Cells[2].Value ?? "").Trim().ToUpperInvariant();
+                if (U.Col(letter) < 0) { MessageBox.Show("Geçersiz sütun harfi: '" + letter + "' (satır " + (i + 1) + ")", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+            }
+            cfg.Url = txtUrl.Text.Trim(); cfg.Sheet = txtSheet.Text.Trim();
+            cfg.HeaderRow = (int)numHead.Value; cfg.DataStartRow = (int)numStart.Value;
+            for (int i = 0; i < grid.Rows.Count && i < cfg.Columns.Count; i++)
+            {
+                cfg.Columns[i].Title = Convert.ToString(grid.Rows[i].Cells[1].Value ?? "");
+                cfg.Columns[i].Letter = Convert.ToString(grid.Rows[i].Cells[2].Value ?? "").Trim().ToUpperInvariant();
+            }
+            // Kaynak ayarı değiştiği için bir sonraki güncellemede veri mutlaka yeniden okunsun
+            Store.Hashes.Remove(name);
+            App.SaveSettings();
+            App.Raise("settings");
+            MessageBox.Show("Ayarlar kaydedildi. Değişiklik, sonraki \"Veri Güncelle\" / görev çalışmasında uygulanır.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+    }
+
+    public class SourceConfigDialog : Form
+    {
+        public SourceConfigDialog(string name)
+        {
+            Text = SyncService.JobTitle(name) + " — Sütun ve Bağlantı Ayarları";
+            StartPosition = FormStartPosition.CenterParent; Size = new Size(900, 600); ShowInTaskbar = false;
+            Controls.Add(new SourceConfigEditor(name));
+            Theme.Apply(this);
+        }
+    }
+
+    // ====================================================================
+    //  Ayarlar sayfası
+    // ====================================================================
+    public class SettingsView : UserControl
+    {
+        Panel host;
+        List<Button> navBtns = new List<Button>();
+        Label logBox;
+        TextBox txtLog;
+
+        public SettingsView()
+        {
+            Dock = DockStyle.Fill;
+            var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 200, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8, 12, 8, 8), Tag = "panel" };
+            host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
+            Controls.Add(host); Controls.Add(nav);
+
+            string[] names = { "🛠 Genel", "🎨 Görünüm", "🔗 Veri Kaynakları", "🏷 Fiyat Grupları", "🗂 Kategoriler", "🌐 Teklif Metinleri", "👥 Kişiler", "⏰ Görevler", "🏢 Görev Ofisleri" };
+            Func<Control>[] pages = { PageGeneral, PageAppearance, PageSources, PageGroups, PageCategories, PageLabels, PagePeople, PageTasks, () => new OfficeView() };
+            for (int i = 0; i < names.Length; i++)
+            {
+                int idx = i;
+                var b = Theme.MakeButton(names[i], (s, e) => ShowPage(idx, pages), true, 182);
+                b.TextAlign = ContentAlignment.MiddleLeft; b.Margin = new Padding(0, 0, 0, 6);
+                nav.Controls.Add(b); navBtns.Add(b);
+            }
+            pages_ = pages;
+            ShowPage(0, pages);
+            Theme.Apply(this);
+        }
+
+        Func<Control>[] pages_;
+
+        void ShowPage(int i, Func<Control>[] pages)
+        {
+            host.Controls.Clear();
+            var c = pages[i]();
+            c.Dock = DockStyle.Fill;
+            host.Controls.Add(c);
+            Theme.Apply(host);
+        }
+
+        // ---------------------------------------------------------- yardımcılar
+        DataGridView NewGrid(bool addRows)
+        {
+            var g = new DataGridView
+            {
+                Dock = DockStyle.Fill, AllowUserToAddRows = addRows, AllowUserToDeleteRows = addRows, AllowUserToResizeRows = false,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, ColumnHeadersHeight = 32,
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing
+            };
+            g.RowTemplate.Height = 30;
+            return g;
+        }
+
+        Panel Wrap(Control grid, Action save, string hint, params Button[] extra)
+        {
+            var p = new Panel();
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 0, 0, 8) };
+            bar.Controls.Add(Theme.MakeButton("💾 Kaydet", (s, e) => save()));
+            foreach (var b in extra) bar.Controls.Add(b);
+            bar.Controls.Add(new Label { Text = hint, AutoSize = true, Margin = new Padding(12, 9, 0, 0), Tag = "sub" });
+            p.Controls.Add(grid); p.Controls.Add(bar);
+            return p;
+        }
+
+        // ---------------------------------------------------------- GENEL
+        Control PageGeneral()
+        {
+            var s = App.Settings;
+            var p = new Panel { AutoScroll = true };
+            int y = 8;
+            var fields = new Dictionary<string, Control>();
+
+            Action<string, string, string, bool> text = (key, label, val, multi) =>
+            {
+                p.Controls.Add(new Label { Text = label, AutoSize = true, Location = new Point(8, y + 4), Font = Theme.UIBold });
+                var t = new TextBox { Location = new Point(400, y), Width = 480, Text = val };
+                if (multi) { t.Multiline = true; t.Height = 70; t.ScrollBars = ScrollBars.Vertical; y += 44; }
+                p.Controls.Add(t); fields[key] = t; y += 34;
+            };
+            Action<string, string, string> file = (key, label, val) =>
+            {
+                p.Controls.Add(new Label { Text = label, AutoSize = true, Location = new Point(8, y + 4), Font = Theme.UIBold });
+                var t = new TextBox { Location = new Point(400, y), Width = 390, Text = val };
+                var b = Theme.MakeButton("...", (a, e) =>
+                {
+                    using (var d = new OpenFileDialog { Filter = "Görsel/İkon|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico|Tümü|*.*" })
+                        if (d.ShowDialog() == DialogResult.OK) t.Text = d.FileName;
+                }, true, 40);
+                b.Location = new Point(798, y - 2);
+                p.Controls.Add(t); p.Controls.Add(b); fields[key] = t; y += 34;
+            };
+
+            text("AppName", "Uygulama adı", s.AppName, false);
+            file("AppIcon", "Uygulama ikonu (.ico / .png)", s.AppIcon);
+            file("LeftLogo", "Teklif sol logo", s.LeftLogo);
+            file("RightLogo", "Teklif sağ logo", s.RightLogo);
+            file("Watermark1", "Teklif silik ikon 1", s.Watermark1);
+            file("Watermark2", "Teklif silik ikon 2", s.Watermark2);
+            file("Watermark3", "Teklif silik ikon 3", s.Watermark3);
+            text("WatermarkAlpha", "Silik ikon görünürlüğü (%)", s.WatermarkAlpha.ToString(), false);
+            file("WideLogo", "Not üstü silik geniş logo", s.WideLogo);
+            text("WideLogoAlpha", "Geniş logo görünürlüğü (%)", s.WideLogoAlpha.ToString(), false);
+            text("PriceDecimals", "Teklifte fiyat ondalık basamağı (0 = Excel gibi)", s.PriceDecimals.ToString(), false);
+            text("CompanyText", "Teklif üst orta adres/bilgi metni", s.CompanyText.Replace("\n", "\r\n"), true);
+            text("ImageBaseUrl", "Ürün görseli linki (başlangıç)", s.ImageBaseUrl, false);
+            text("ImageSuffix", "Ürün görseli uzantısı/eki (ör. .jpg veya -1.jpg)", s.ImageSuffix, false);
+            text("Kdv", "KDV oranı (%)", (s.Kdv * 100).ToString("0.##", U.TR), false);
+            text("UpdateManifestUrl", "Sürüm güncelleme bağlantısı (JSON)", s.UpdateManifestUrl, false);
+
+            p.Controls.Add(new Label { Text = "Yeni şifre (boş bırakılırsa değişmez)", AutoSize = true, Location = new Point(8, y + 4), Font = Theme.UIBold });
+            var pw = new TextBox { Location = new Point(400, y), Width = 240, UseSystemPasswordChar = true };
+            p.Controls.Add(pw); y += 44;
+
+            var save = Theme.MakeButton("💾 Kaydet", (a, e) =>
+            {
+                s.AppName = fields["AppName"].Text; s.AppIcon = fields["AppIcon"].Text.Trim();
+                s.LeftLogo = fields["LeftLogo"].Text.Trim(); s.RightLogo = fields["RightLogo"].Text.Trim();
+                s.Watermark1 = fields["Watermark1"].Text.Trim(); s.Watermark2 = fields["Watermark2"].Text.Trim(); s.Watermark3 = fields["Watermark3"].Text.Trim();
+                int al; s.WatermarkAlpha = int.TryParse(fields["WatermarkAlpha"].Text, out al) ? Math.Max(0, Math.Min(100, al)) : 20;
+                s.WideLogo = fields["WideLogo"].Text.Trim();
+                int wa; s.WideLogoAlpha = int.TryParse(fields["WideLogoAlpha"].Text, out wa) ? Math.Max(0, Math.Min(100, wa)) : 20;
+                int pd; s.PriceDecimals = int.TryParse(fields["PriceDecimals"].Text, out pd) ? Math.Max(0, Math.Min(4, pd)) : 0;
+                s.CompanyText = fields["CompanyText"].Text.Replace("\r\n", "\n");
+                string newBase = fields["ImageBaseUrl"].Text.Trim(), newSuf = fields["ImageSuffix"].Text.Trim();
+                bool imgChanged = newBase != s.ImageBaseUrl || newSuf != s.ImageSuffix;
+                s.ImageBaseUrl = newBase; s.ImageSuffix = newSuf;
+                double kdv; s.Kdv = U.TryNum(fields["Kdv"].Text.Replace("%", ""), out kdv) ? kdv / 100.0 : 0.10;
+                s.UpdateManifestUrl = fields["UpdateManifestUrl"].Text.Trim();
+                if (pw.Text.Length > 0) { if (pw.Text.Length < 4) { MessageBox.Show("Şifre en az 4 karakter olmalı.", "Uyarı"); return; } s.SetPassword(pw.Text); pw.Clear(); }
+                if (imgChanged) ImageService.ClearCache();
+                SheetRenderer.ClearImageCache();
+                App.SaveSettings(); App.Raise("settings");
+                MessageBox.Show("Ayarlar kaydedildi.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            });
+            save.Location = new Point(400, y);
+            p.Controls.Add(save);
+            return p;
+        }
+
+
+        // ---------------------------------------------------------- GÖRÜNÜM (5 tema + özel + koyu mod)
+        Control PageAppearance()
+        {
+            var s = App.Settings;
+            var p = new Panel { AutoScroll = true };
+            p.Controls.Add(new Label { Text = "Tema seçin (5 hazır tema + 1 özel tema)", Font = Theme.Title, AutoSize = true, Location = new Point(8, 6) });
+            int x = 8;
+            var swatches = new List<Button>();
+            foreach (var name in Theme.Names)
+            {
+                string nm = name;
+                var b = new Button { Text = nm, Width = 128, Height = 64, FlatStyle = FlatStyle.Flat, Location = new Point(x, 52), Font = Theme.UIBold, Tag = "keep", Cursor = Cursors.Hand };
+                x += 138;
+                swatches.Add(b); p.Controls.Add(b);
+                b.Click += (a, e) => { s.Theme = nm; s.DarkMode = false; Save(); Mark(); };
+            }
+            Action paint = null;
+            Mark = () =>
+            {
+                for (int i = 0; i < swatches.Count; i++)
+                {
+                    string nm = Theme.Names[i]; var old = s.Theme; var od = s.DarkMode;
+                    s.Theme = nm; s.DarkMode = false; var pal = Theme.P; s.Theme = old; s.DarkMode = od;
+                    swatches[i].BackColor = pal.Accent; swatches[i].ForeColor = Color.White;
+                    swatches[i].FlatAppearance.BorderSize = nm == s.Theme ? 4 : 0;
+                    swatches[i].FlatAppearance.BorderColor = Theme.P.Text;
+                    swatches[i].Text = (nm == s.Theme ? "✔ " : "") + nm;
+                }
+            };
+            Mark();
+            var dark = new CheckBox { Text = "Koyu mod (üstteki 🌙 / ☀ düğmesi seçili tema ile koyu mod arasında geçiş yapar)", AutoSize = true, Location = new Point(8, 132), Checked = s.DarkMode };
+            dark.CheckedChanged += (a, e) => { s.DarkMode = dark.Checked; Save(); };
+            p.Controls.Add(dark);
+
+            p.Controls.Add(new Label { Text = "Özel tema renkleri (renk kodu, örn. #1F6F8B)", Font = Theme.UIBold, AutoSize = true, Location = new Point(8, 176) });
+            var fields = new Dictionary<string, TextBox>();
+            string[][] defs = { new[] { "CustomBack", "Arka plan" }, new[] { "CustomCard", "Kart / tablo zemini" }, new[] { "CustomText", "Yazı rengi" }, new[] { "CustomAccent", "Vurgu (buton/sekme)" }, new[] { "CustomHeader", "Tablo başlığı" } };
+            string[] vals = { s.CustomBack, s.CustomCard, s.CustomText, s.CustomAccent, s.CustomHeader };
+            int y = 206;
+            for (int i = 0; i < defs.Length; i++)
+            {
+                p.Controls.Add(new Label { Text = defs[i][1], AutoSize = true, Location = new Point(8, y + 5) });
+                var t = new TextBox { Text = vals[i], Width = 110, Location = new Point(190, y) };
+                var sw = new Panel { Size = new Size(28, 24), Location = new Point(310, y), BorderStyle = BorderStyle.FixedSingle, Tag = "keep" };
+                Action upd = () => { try { sw.BackColor = ColorTranslator.FromHtml(t.Text); } catch { } };
+                t.TextChanged += (a, e) => upd(); upd();
+                var pick = Theme.MakeButton("🎨", (a, e) => { using (var cd = new ColorDialog()) if (cd.ShowDialog() == DialogResult.OK) t.Text = ColorTranslator.ToHtml(cd.Color); }, true, 40);
+                pick.Location = new Point(346, y - 4);
+                p.Controls.Add(t); p.Controls.Add(sw); p.Controls.Add(pick);
+                fields[defs[i][0]] = t; y += 36;
+            }
+            var apply = Theme.MakeButton("✔ Özel temayı uygula", (a, e) =>
+            {
+                Func<string, string, string> ok = (v, d) => { try { ColorTranslator.FromHtml(v); return v; } catch { return d; } };
+                s.CustomBack = ok(fields["CustomBack"].Text, s.CustomBack); s.CustomCard = ok(fields["CustomCard"].Text, s.CustomCard);
+                s.CustomText = ok(fields["CustomText"].Text, s.CustomText); s.CustomAccent = ok(fields["CustomAccent"].Text, s.CustomAccent);
+                s.CustomHeader = ok(fields["CustomHeader"].Text, s.CustomHeader);
+                s.Theme = "Özel"; s.DarkMode = false; dark.Checked = false; Save(); Mark();
+            });
+            apply.Location = new Point(190, y + 6);
+            p.Controls.Add(apply);
+            return p;
+        }
+
+        Action Mark;
+        void Save() { App.SaveSettings(); SheetRenderer.ClearImageCache(); App.Raise("theme"); }
+
+        // ---------------------------------------------------------- VERİ KAYNAKLARI
+        Control PageSources()
+        {
+            var p = new Panel();
+            var cmb = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList };
+            string[] keys = { "Urunler", "Calisma", "Maliyetler", "Maliyet", "Kurlar" };
+            foreach (var k in keys) cmb.Items.Add(SyncService.JobTitle(k) + "  (" + k + ")");
+            var holder = new Panel { Dock = DockStyle.Fill };
+            cmb.SelectedIndexChanged += (s, e) =>
+            {
+                holder.Controls.Clear();
+                holder.Controls.Add(new SourceConfigEditor(keys[cmb.SelectedIndex]));
+                Theme.Apply(holder);
+            };
+            p.Controls.Add(holder); p.Controls.Add(cmb);
+            cmb.SelectedIndex = 0;
+            return p;
+        }
+
+        // ---------------------------------------------------------- FİYAT GRUPLARI
+        Control PageGroups()
+        {
+            var g = NewGrid(false);
+            g.Columns.Add("t", "Grup Adı (örn. Suni Deri)");
+            g.Columns.Add("v", "Maliyetler 'Varyant Grubu' değeri (örn. A-Suni Deri)");
+            g.Columns.Add("k", "Ürünler kaynağındaki fiyat alanı (fiyat0..fiyat3)");
+            g.Columns.Add("c", "Renk (#RRGGBB)");
+            foreach (var x in App.Settings.Groups) g.Rows.Add(x.Title, x.Variant, x.PriceKey, x.Color);
+            Action save = () =>
+            {
+                var s = App.Settings;
+                for (int i = 0; i < s.Groups.Count && i < g.Rows.Count; i++)
+                {
+                    s.Groups[i].Title = Convert.ToString(g.Rows[i].Cells[0].Value ?? "").Trim();
+                    s.Groups[i].Variant = Convert.ToString(g.Rows[i].Cells[1].Value ?? "").Trim();
+                    s.Groups[i].PriceKey = Convert.ToString(g.Rows[i].Cells[2].Value ?? "").Trim();
+                    s.Groups[i].Color = Convert.ToString(g.Rows[i].Cells[3].Value ?? "#4F81BD").Trim();
+                }
+                App.SaveSettings();
+                Store.RebuildFrom("Calisma"); Store.Save("Calisma");     // sadece değer değişince bir kez hesaplanır
+                App.Raise("settings"); App.Raise("data:Calisma"); App.Raise("offer");
+                MessageBox.Show("Kaydedildi ve Çalışma Dosyası değerleri yeniden hesaplandı.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            return Wrap(g, save, "Örn. \"C-TİP 4 (SYNERGY)\" gibi değerler değişirse buradan güncelleyin.");
+        }
+
+        // ---------------------------------------------------------- KATEGORİLER
+        Control PageCategories()
+        {
+            var g = NewGrid(true);
+            g.Columns.Add("k", "Kategori Kodu (Maliyetler MK1, örn. 01-Koltuk)");
+            g.Columns.Add("n", "Gösterilen Ad (örn. Koltuk)");
+            foreach (var c in App.Settings.Categories) g.Rows.Add(c.Key, c.Name);
+            Action save = () =>
+            {
+                var old = App.Settings.Categories;
+                var list = new List<CategoryRate>();
+                foreach (DataGridViewRow r in g.Rows)
+                {
+                    if (r.IsNewRow) continue;
+                    string k = Convert.ToString(r.Cells[0].Value ?? "").Trim(); if (k == "") continue;
+                    var ex = old.FirstOrDefault(x => x.Key == k);
+                    list.Add(new CategoryRate { Key = k, Name = Convert.ToString(r.Cells[1].Value ?? "").Trim(), Faaliyet = ex?.Faaliyet ?? 0.14, Nakliye = ex?.Nakliye ?? 0.05, Montaj = ex?.Montaj ?? 0 });
+                }
+                App.Settings.Categories = list; App.SaveSettings(); App.Raise("rates");
+                MessageBox.Show("Kaydedildi. Oranlar Teklif 2 sekmesinden düzenlenir.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            return Wrap(g, save, "Oranlar (faaliyet/nakliye/montaj) Teklif 2 sekmesinde ayarlanır.");
+        }
+
+        // ---------------------------------------------------------- TEKLİF METİNLERİ
+        Control PageLabels()
+        {
+            var g = NewGrid(true);
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Alan (yeni eklerken benzersiz ad yazın)", FillWeight = 16 });
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "₺ - TL", FillWeight = 28, DefaultCellStyle = { WrapMode = DataGridViewTriState.True } });
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "$ - Dolar", FillWeight = 28, DefaultCellStyle = { WrapMode = DataGridViewTriState.True } });
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "€ - Euro", FillWeight = 28, DefaultCellStyle = { WrapMode = DataGridViewTriState.True } });
+            g.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
+            foreach (var l in App.Settings.Labels)
+            {
+                int ri = g.Rows.Add(l.Key, l.TL, l.USD, l.EUR);
+                g.Rows[ri].Cells[0].ReadOnly = AppSettings.BuiltinLabels.Contains(l.Key);   // hazır alanların adı değişmez
+            }
+            Action save = () =>
+            {
+                var list = new List<LabelRow>(); var seen = new HashSet<string>();
+                foreach (DataGridViewRow r in g.Rows)
+                {
+                    if (r.IsNewRow) continue;
+                    string k = Convert.ToString(r.Cells[0].Value ?? "").Trim(); if (k == "" || !seen.Add(k)) continue;
+                    list.Add(new LabelRow { Key = k, TL = Convert.ToString(r.Cells[1].Value ?? ""), USD = Convert.ToString(r.Cells[2].Value ?? ""), EUR = Convert.ToString(r.Cells[3].Value ?? "") });
+                }
+                // hazır alanlar silinmiş olsa bile geri eklenir
+                foreach (var old in App.Settings.Labels) if (AppSettings.BuiltinLabels.Contains(old.Key) && !seen.Contains(old.Key)) list.Add(old);
+                App.Settings.Labels = list; App.SaveSettings(); App.Raise("settings");
+                MessageBox.Show("Kaydedildi.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            return Wrap(g, save, "Hazır alanlar dışında YENİ satır ekleyebilirsiniz: eklenen metinler Teklif'te Not alanının altına ek metin olarak yazılır (seçili kura göre ₺/$/€ metni).");
+        }
+
+        // ---------------------------------------------------------- KİŞİLER
+        Control PagePeople()
+        {
+            var g = NewGrid(true);
+            g.Columns.Add("n", "Ad Soyad (Satış Yöneticisi listesi)");
+            g.Columns.Add("e", "E-posta");
+            g.Columns.Add("t", "Telefon");
+            foreach (var x in App.Settings.People) g.Rows.Add(x.Name, x.Email, x.Phone);
+            Action save = () =>
+            {
+                var list = new List<Person>();
+                foreach (DataGridViewRow r in g.Rows)
+                {
+                    if (r.IsNewRow) continue;
+                    string n = Convert.ToString(r.Cells[0].Value ?? "").Trim(); if (n == "") continue;
+                    list.Add(new Person { Name = n, Email = Convert.ToString(r.Cells[1].Value ?? "").Trim(), Phone = Convert.ToString(r.Cells[2].Value ?? "").Trim() });
+                }
+                App.Settings.People = list; App.SaveSettings(); App.Raise("settings");
+                MessageBox.Show("Kaydedildi.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            return Wrap(g, save, "Teklif sekmesindeki Satış Yöneticisi listesi ve telefon/e-posta bilgisi buradan gelir.");
+        }
+
+        // ---------------------------------------------------------- GÖREVLER
+        Control PageTasks()
+        {
+            var g = NewGrid(true);
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Görev Adı", FillWeight = 30 });
+            var jobCol = new DataGridViewComboBoxColumn { HeaderText = "Güncellenecek Veri", FillWeight = 20, FlatStyle = FlatStyle.Flat };
+            jobCol.Items.AddRange(SchedulerService.Jobs);
+            g.Columns.Add(jobCol);
+            g.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Etkin", FillWeight = 8 });
+            var unitCol = new DataGridViewComboBoxColumn { HeaderText = "Aralık Birimi", FillWeight = 14, FlatStyle = FlatStyle.Flat };
+            unitCol.Items.AddRange(SchedulerService.Units);
+            g.Columns.Add(unitCol);
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Her (sayı)", FillWeight = 10 });
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Başlangıç (SS:dd)", FillWeight = 14 });
+            foreach (var t in App.Settings.Tasks) g.Rows.Add(t.Name, t.Job, t.Enabled, t.Unit, t.Every.ToString(), t.StartTime);
+            g.DataError += (s, e) => { e.ThrowException = false; };
+
+            Func<List<TaskItem>> read = () =>
+            {
+                var list = new List<TaskItem>();
+                int idx = 0;
+                foreach (DataGridViewRow r in g.Rows)
+                {
+                    if (r.IsNewRow) continue;
+                    var old = idx < App.Settings.Tasks.Count ? App.Settings.Tasks[idx] : null; idx++;
+                    int n; if (!int.TryParse(Convert.ToString(r.Cells[4].Value ?? "1"), out n) || n < 1) n = 1;
+                    list.Add(new TaskItem
+                    {
+                        Id = old?.Id ?? Guid.NewGuid().ToString("N").Substring(0, 8),
+                        Name = Convert.ToString(r.Cells[0].Value ?? "Görev"),
+                        Job = Convert.ToString(r.Cells[1].Value ?? "Tumu"),
+                        Enabled = r.Cells[2].Value is bool && (bool)r.Cells[2].Value,
+                        Unit = Convert.ToString(r.Cells[3].Value ?? "Gün"),
+                        Every = n,
+                        StartTime = Convert.ToString(r.Cells[5].Value ?? "08:00")
+                    });
+                }
+                return list;
+            };
+
+            Action apply = () =>
+            {
+                App.Settings.Tasks = read();
+                App.SaveSettings();
+                string res = SchedulerService.Apply(App.Settings.Tasks);
+                MessageBox.Show(res + "\n\nGörevler uygulama kapalıyken de (oturum açıkken) arka planda çalışır.", "Görevler", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            var bApply = Theme.MakeButton("⏱ Uygula (Zamanlayıcıya kaydet)", (s, e) => apply());
+            var bRun = Theme.MakeButton("▶ Seçili görevi şimdi çalıştır", async (s, e) =>
+            {
+                if (g.CurrentRow == null || g.CurrentRow.IsNewRow) return;
+                string job = Convert.ToString(g.CurrentRow.Cells[1].Value ?? "Tumu");
+                int rix = g.CurrentRow.Index; string tid = rix < App.Settings.Tasks.Count ? App.Settings.Tasks[rix].Id : null;
+                string res = await System.Threading.Tasks.Task.Run(() => SyncService.RunAsync(job, null, default, tid));
+                MessageBox.Show(res, "Sonuç", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ReadLog();
+            }, true);
+            var bLog = Theme.MakeButton("📜 Günlüğü yenile", (s, e) => ReadLog(), true);
+
+            var p = new Panel();
+            txtLog = new TextBox { Dock = DockStyle.Bottom, Height = 150, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 9f) };
+            var wrap = Wrap(g, () => { App.Settings.Tasks = read(); App.SaveSettings(); MessageBox.Show("Kaydedildi (zamanlayıcıya kaydetmek için Uygula'ya basın).", "Bilgi"); },
+                "Aralık: Dakika / Saat / Gün / Hafta / Ay.  Örn. Gün + 1 + 08:00 = her gün 08:00.", bApply, bRun, bLog);
+            wrap.Dock = DockStyle.Fill;
+            p.Controls.Add(wrap); p.Controls.Add(txtLog);
+            ReadLog();
+            return p;
+        }
+
+        void ReadLog()
+        {
+            try
+            {
+                if (txtLog == null) return;
+                if (!File.Exists(Paths.LogFile)) { txtLog.Text = "Henüz görev günlüğü yok."; return; }
+                var lines = File.ReadAllLines(Paths.LogFile);
+                txtLog.Text = string.Join(Environment.NewLine, lines.Skip(Math.Max(0, lines.Length - 60)));
+                txtLog.SelectionStart = txtLog.TextLength; txtLog.ScrollToCaret();
+            }
+            catch { }
+        }
+    }
+}
