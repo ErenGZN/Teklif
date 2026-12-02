@@ -213,7 +213,7 @@ namespace TeklifApp.UI
             else if (why == "theme") Theme.Apply(this);
         }
 
-        void Reload()
+       void Reload()
         {
             grid.Columns.Clear();
             var cfg = App.Settings.Src("Kurlar");
@@ -221,7 +221,26 @@ namespace TeklifApp.UI
             Theme.StyleGrid(grid);
             grid.RowCount = 0;
             grid.RowCount = Store.Kurlar.Count;
-            if (grid.RowCount > 0) grid.FirstDisplayedScrollingRowIndex = Math.Max(0, grid.RowCount - 20);
+            
+            if (grid.RowCount > 0)
+            {
+                BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        int target = Math.Max(0, grid.RowCount - 20);
+                        if (!IsDisposed && grid.IsHandleCreated && target < grid.RowCount)
+                        {
+                            grid.FirstDisplayedScrollingRowIndex = target;
+                        }
+                    }
+                    catch
+                    {
+                        // Grid henüz tamamen çizilmediyse veya yer yoksa hatayı yut
+                    }
+                }));
+            }
+
             var last = Store.Kurlar.LastOrDefault();
             lblStatus.Text = "  " + Store.Kurlar.Count.ToString("N0", U.TR) + " kayıt" + (last == null ? "" : "   |   Son tarih: " + last.Date.ToString("dd.MM.yyyy"));
             Lookup();
