@@ -17,6 +17,8 @@ namespace TeklifApp.UI
     {
         SheetCanvas canvas;
         Label lblInfo;
+        CheckBox chkNoLines;
+        bool syncing;
 
         public OfferView()
         {
@@ -28,6 +30,13 @@ namespace TeklifApp.UI
             bar.Controls.Add(Theme.MakeButton("🖼  Görselleri Kaydet", (s, e) => SaveImages(), true));
             bar.Controls.Add(Theme.MakeButton("🎞  Alt Görseller", (s, e) => EditFooter(), true));
             bar.Controls.Add(Theme.MakeButton("🗑  Temizle", (s, e) => ClearAll(), true));
+            chkNoLines = new CheckBox { Text = "Çizgileri kaldır", AutoSize = true, Margin = new Padding(8, 9, 0, 0), Checked = App.Offer.HideBorders };
+            chkNoLines.CheckedChanged += (s, e) =>
+            {
+                if (syncing) return;
+                App.Offer.HideBorders = chkNoLines.Checked; App.SaveOffer(); App.Raise("offer");
+            };
+            bar.Controls.Add(chkNoLines);
             lblInfo = new Label { AutoSize = true, Margin = new Padding(12, 10, 0, 0), Tag = "sub" };
             bar.Controls.Add(lblInfo);
 
@@ -53,6 +62,7 @@ namespace TeklifApp.UI
         void Refresh_()
         {
             SheetRenderer.ClearImageCache();
+            syncing = true; chkNoLines.Checked = App.Offer.HideBorders; syncing = false;
             canvas.SetModel(SheetModel.FromLive(), true, true);
             string ed = App.Offer.EditingId == null ? "" : "   |   ✏ Kayıtlı teklif düzenleniyor";
             lblInfo.Text = "Sol: yazdırılan alan   |   Sağ koyu başlıklı: dahili maliyet (PDF'e girmez)   |   Hücreye tıklayarak düzenleyin" + ed;
@@ -75,7 +85,7 @@ namespace TeklifApp.UI
                     case "f:sales": o.SatisYoneticisi = text; break;
                 }
             }
-            else if (id == "note") o.NoteOverride = text;
+            else if (id == "note") o.Notes[App.Currency] = text;     // not metni seçili kura özel saklanır
             else
             {
                 string[] p = id.Split(':'); int i;
@@ -157,7 +167,7 @@ namespace TeklifApp.UI
             if (MessageBox.Show("Teklif için seçilen tüm ürünler ve girilen bilgiler temizlensin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             App.Offer.Lines.Clear(); App.Offer.EditingId = null;
             App.Offer.ProjeAdi = App.Offer.ProjeNo = App.Offer.Musteri = App.Offer.Yetkili = App.Offer.MusteriTel = App.Offer.MusteriEposta = "";
-            App.Offer.NoteOverride = null;
+            App.Offer.Notes.Clear();
             App.SaveOffer(); App.Raise("offer");
         }
     }
