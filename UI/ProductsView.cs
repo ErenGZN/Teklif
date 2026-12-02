@@ -153,7 +153,9 @@ namespace TeklifApp.UI
         void OnAppChanged(string why)
         {
             if (IsDisposed) return;
-            if (why == "currency" || why == "data:Urunler" || why == "data:Calisma" || why == "data:Kurlar" || why == "data:Maliyetler")
+            if (why == "data:Urunler")
+            { RecomputeCache(); UpdateHeaderInfo(); RebuildView(); }      // ürün sayısı değişebilir: görünen liste yeniden kurulur (sondaki yeni ürünler dahil)
+            else if (why == "currency" || why == "data:Calisma" || why == "data:Kurlar" || why == "data:Maliyetler")
             { RecomputeCache(); UpdateHeaderInfo(); grid.Invalidate(); UpdateStatus(); }
             else if (why == "settings") ReloadAll();
             else if (why == "theme") { Theme.Apply(this); grid.Invalidate(); }
