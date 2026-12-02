@@ -116,10 +116,12 @@ namespace TeklifApp.UI
             }
         }
 
+        static bool noBorders;      // "Çizgileri kaldır" seçeneği
+
         static void Box(Graphics g, RectangleF r, Color? fill = null)
         {
             if (fill.HasValue) using (var b = new SolidBrush(fill.Value)) g.FillRectangle(b, r);
-            g.DrawRectangle(Pens.Black, r.X, r.Y, r.Width, r.Height);
+            if (!noBorders) g.DrawRectangle(Pens.Black, r.X, r.Y, r.Width, r.Height);
         }
 
         static string Qty(double q) => q.ToString("0.##", U.TR);
@@ -129,6 +131,7 @@ namespace TeklifApp.UI
         public static RenderResult Draw(Graphics g, SheetModel m, bool internalCols)
         {
             var s = App.Settings;
+            noBorders = m.NoBorders;
             var res = new RenderResult();
             float[] cx = new float[ColW.Length + 1];
             for (int i = 0; i < ColW.Length; i++) cx[i + 1] = cx[i] + ColW[i];
@@ -357,21 +360,24 @@ namespace TeklifApp.UI
             return bmp;
         }
 
-        /// <summary>PDF: sadece B-K alanı, satır sınırlarından bölünerek A4 portre sayfalara (genişliğe sığdırılmış).</summary>
+        /// <summary>PDF: sadece B-K alanı, satır sınırlarından bölünerek A4 portre sayfalara; her kenarda yaklaşık 8 mm boşluk bırakılır.</summary>
         public static List<Bitmap> RenderPdfPages(SheetModel m)
         {
             const float scale = 2.0f;
             RenderResult res;
             using (var full = RenderBitmap(m, false, scale, out res))
             {
-                int pw = (int)Math.Ceiling(res.PrintWidth * scale) + 2;
+                int cw = Math.Min((int)Math.Ceiling(res.PrintWidth * scale) + 2, full.Width);   // içerik genişliği
+                int mpx = (int)Math.Round(cw * 8.0 / 194.0);                                    // 8 mm (A4 210 mm - 2x8 mm = 194 mm içerik)
+                int pw = cw + 2 * mpx;
                 int ph = (int)(pw * 297.0 / 210.0);
+                int usable = ph - 2 * mpx;                                                       // üst/alt boşluk düşülmüş yükseklik
                 var pages = new List<Bitmap>();
                 float start = 0, totalH = res.Height;
                 var breaks = res.Breaks.Where(b => b > 0).Distinct().OrderBy(b => b).ToList();
                 while (start < totalH - 1)
                 {
-                    float limit = start + ph / scale;
+                    float limit = start + usable / scale;
                     float end = limit >= totalH ? totalH : breaks.Where(b => b > start + 1 && b <= limit).DefaultIfEmpty(limit).Max();
                     int sy = (int)(start * scale), hh = Math.Min((int)Math.Ceiling((end - start) * scale), full.Height - sy);
                     var page = new Bitmap(pw, ph, PixelFormat.Format24bppRgb);
@@ -379,7 +385,7 @@ namespace TeklifApp.UI
                     {
                         g.Clear(Color.White);
                         g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                        g.DrawImage(full, new Rectangle(0, 0, pw, hh), new Rectangle(0, sy, Math.Min(pw, full.Width), hh), GraphicsUnit.Pixel);
+                        g.DrawImage(full, new Rectangle(mpx, mpx, cw, hh), new Rectangle(0, sy, cw, hh), GraphicsUnit.Pixel);
                     }
                     pages.Add(page);
                     if (end <= start) break;
