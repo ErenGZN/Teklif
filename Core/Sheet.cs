@@ -34,6 +34,7 @@ namespace TeklifApp.Core
         public double Rate { get; set; } = 1;
         public int Decimals { get; set; } = 0;
         public double KdvRate { get; set; } = 0.10;
+        public bool NoBorders { get; set; } = false;      // çerçeve çizgileri kaldırılsın mı
         public string ProjeAdi { get; set; } = "";
         public string ProjeNo { get; set; } = "";
         public string Musteri { get; set; } = "";
@@ -77,7 +78,7 @@ namespace TeklifApp.Core
                 Cur = App.Currency, Rate = Store.Rate(App.Currency), Decimals = s.PriceDecimals, KdvRate = s.Kdv,
                 ProjeAdi = o.ProjeAdi, ProjeNo = o.ProjeNo, Musteri = o.Musteri, Yetkili = o.Yetkili,
                 MusteriTel = o.MusteriTel, MusteriEposta = o.MusteriEposta, SatisYoneticisi = o.SatisYoneticisi ?? "",
-                CompanyText = s.CompanyText, Note = o.NoteOverride ?? s.L("noteText"), Date = DateTime.Today,
+                CompanyText = s.CompanyText, Note = o.NoteFor(App.Currency) ?? s.L("noteText"), Date = DateTime.Today, NoBorders = o.HideBorders,
                 Toplam = t.Toplam, Kdv = t.Kdv, Genel = t.Genel, Mat = t.Mat, Isc = t.Isc, Nihai = t.Nihai, Kar = t.Kar
             };
             var p = s.People.FirstOrDefault(x => x.Name == m.SatisYoneticisi);
@@ -146,7 +147,7 @@ namespace TeklifApp.Core
             var m = so.Sheet; var o = App.Offer; var s = App.Settings;
             o.ProjeAdi = m.ProjeAdi; o.ProjeNo = m.ProjeNo; o.Musteri = m.Musteri; o.Yetkili = m.Yetkili;
             o.MusteriTel = m.MusteriTel; o.MusteriEposta = m.MusteriEposta; o.SatisYoneticisi = m.SatisYoneticisi;
-            o.NoteOverride = m.Note;
+            o.Notes.Clear(); o.Notes[m.Cur] = m.Note; o.HideBorders = m.NoBorders;
             o.EditingId = so.Id;
             o.Lines.Clear();
             foreach (var l in m.Lines)
