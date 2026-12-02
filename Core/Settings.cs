@@ -10,7 +10,41 @@ namespace TeklifApp.Core
 {
     public static class AppInfo
     {
-        public const string Version = "1.1.0";
+        static string ver;
+
+        /// <summary>
+        /// Çalışan sürüm: exe'nin sürümü (csproj &lt;Version&gt;) ile en son kurulan güncellemenin sürümünden büyük olanı.
+        /// Böylece paket içindeki exe'nin sürüm numarası unutulmuş olsa bile güncelleme sonrası "güncel" görünür.
+        /// </summary>
+        public static string Version
+        {
+            get { if (ver == null) ver = Compute(); return ver; }
+        }
+
+        static string Compute()
+        {
+            System.Version best = new System.Version(1, 1, 0);
+            try
+            {
+                var a = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version;
+                if (a != null) best = new System.Version(a.Major, a.Minor, Math.Max(0, a.Build));
+            }
+            catch { }
+            try
+            {
+                string f = Path.Combine(Paths.Root, "installed_version.txt");
+                System.Version st;
+                if (File.Exists(f) && System.Version.TryParse(File.ReadAllText(f).Trim(), out st) && st > best) best = st;
+            }
+            catch { }
+            return best.ToString();
+        }
+
+        /// <summary>Güncelleme kurulmadan hemen önce çağrılır; yeni sürüm kaydedilir.</summary>
+        public static void MarkInstalled(string v)
+        {
+            try { File.WriteAllText(Path.Combine(Paths.Root, "installed_version.txt"), v ?? ""); ver = null; } catch { }
+        }
     }
 
     public static class Paths
