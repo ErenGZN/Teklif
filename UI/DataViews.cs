@@ -213,7 +213,7 @@ namespace TeklifApp.UI
             else if (why == "theme") Theme.Apply(this);
         }
 
-       void Reload()
+    void Reload()
         {
             grid.Columns.Clear();
             var cfg = App.Settings.Src("Kurlar");
@@ -222,23 +222,21 @@ namespace TeklifApp.UI
             grid.RowCount = 0;
             grid.RowCount = Store.Kurlar.Count;
             
-            if (grid.RowCount > 0)
+            // Handle oluştuysa güvenli şekilde kaydır, oluşmadıysa hiç bulaşma
+            if (grid.RowCount > 0 && grid.IsHandleCreated)
             {
-                BeginInvoke(new Action(() =>
+                try
                 {
-                    try
+                    int target = Math.Max(0, grid.RowCount - 20);
+                    if (target < grid.RowCount)
                     {
-                        int target = Math.Max(0, grid.RowCount - 20);
-                        if (!IsDisposed && grid.IsHandleCreated && target < grid.RowCount)
-                        {
-                            grid.FirstDisplayedScrollingRowIndex = target;
-                        }
+                        grid.FirstDisplayedScrollingRowIndex = target;
                     }
-                    catch
-                    {
-                        // Grid henüz tamamen çizilmediyse veya yer yoksa hatayı yut
-                    }
-                }));
+                }
+                catch
+                {
+                    // Yer veya satır hatası durumunda yut
+                }
             }
 
             var last = Store.Kurlar.LastOrDefault();
