@@ -27,7 +27,11 @@ namespace TeklifApp.Core
         public string MusteriTel { get; set; } = "";
         public string MusteriEposta { get; set; } = "";
         public string SatisYoneticisi { get; set; } = "";
-        public string NoteOverride { get; set; } = null;     // null ise ayarlardaki varsayılan metin kullanılır
+        public string NoteOverride { get; set; } = null;     // ESKİ alan: sadece eski kayıtları okumak için (yüklemede Notes'a taşınır)
+        /// <summary>Kullanıcının elle değiştirdiği Not metni — her para birimi (TL/USD/EUR) için ayrı tutulur.
+        /// Kayıt yoksa Ayarlar > Teklif Metinleri'ndeki ilgili kurun metni kullanılır.</summary>
+        public Dictionary<string, string> Notes { get; set; } = new Dictionary<string, string>();
+        public bool HideBorders { get; set; } = false;       // Teklif'te çerçeve çizgilerini kaldır
         public string LastPageText { get; set; } = null;
         public string EditingId { get; set; } = null;     // Tekliflerim'den düzenlemeye alınan kayıt
         public Dictionary<string, LineState> Lines { get; set; } = new Dictionary<string, LineState>();
@@ -39,6 +43,8 @@ namespace TeklifApp.Core
             return l;
         }
 
+        public string NoteFor(string cur) { string v; return Notes != null && Notes.TryGetValue(cur, out v) ? v : null; }
+
         public static OfferState Load()
         {
             try
@@ -46,7 +52,19 @@ namespace TeklifApp.Core
                 if (File.Exists(Paths.OfferFile))
                 {
                     var o = JsonSerializer.Deserialize<OfferState>(File.ReadAllText(Paths.OfferFile, Encoding.UTF8));
-                    if (o != null) return o;
+                    if (o != null)
+                    {
+                        if (o.Notes == null) o.Notes = new Dictionary<string, string>();
+                        // eski sürümde tek bir "NoteOverride" vardı ve hep TL gibi kalıyordu: varsayılan metinse yok say
+                        if (o.NoteOverride != null)
+                        {
+                            var def = App.Settings?.Labels.FirstOrDefault(x => x.Key == "noteText");
+                            if (def == null || (o.NoteOverride.Trim() != def.TL.Trim() && o.NoteOverride.Trim() != def.USD.Trim() && o.NoteOverride.Trim() != def.EUR.Trim()))
+                                if (!o.Notes.ContainsKey("TL")) o.Notes["TL"] = o.NoteOverride;
+                            o.NoteOverride = null;
+                        }
+                        return o;
+                    }
                 }
             }
             catch { }
