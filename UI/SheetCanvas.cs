@@ -24,7 +24,8 @@ namespace TeklifApp.UI
             }
         }
 
-        const int Pad = 16;
+        float UiScale => Math.Max(1f, DeviceDpi / 96f);      // yüksek DPI'da sayfa orantılı büyür ve keskin çizilir
+        int Pad => (int)Math.Round(16 * UiScale);
         readonly Surface surf = new Surface();
         SheetModel model;
         RenderResult res = new RenderResult();
@@ -70,7 +71,7 @@ namespace TeklifApp.UI
             CloseEditor(false);
             var pos = new Point(-AutoScrollPosition.X, -AutoScrollPosition.Y);
             var old = surf.Bmp;
-            surf.Bmp = SheetRenderer.RenderBitmap(model, showInternal, 1f, out res);
+            surf.Bmp = SheetRenderer.RenderBitmap(model, showInternal, UiScale, out res);
             old?.Dispose();
             surf.Size = new Size(surf.Bmp.Width + 2 * Pad, surf.Bmp.Height + 2 * Pad);
             // sayfa kenar boşluğu için bitmap'i kaydır
@@ -84,7 +85,7 @@ namespace TeklifApp.UI
 
         Hit HitAt(Point p)
         {
-            float x = p.X - Pad, y = p.Y - Pad;
+            float x = (p.X - Pad) / UiScale, y = (p.Y - Pad) / UiScale;
             // ürün satırı hücreleri tablodakiyle çakışmaz; en küçük alanı seç
             return res.Hits.Where(h => h.R.Contains(x, y)).OrderBy(h => h.R.Width * h.R.Height).FirstOrDefault();
         }
@@ -101,7 +102,7 @@ namespace TeklifApp.UI
         void OpenEditor(Hit h)
         {
             CloseEditor(true);
-            var r = new Rectangle((int)h.R.X + Pad + 1, (int)h.R.Y + Pad + 1, (int)h.R.Width - 2, (int)h.R.Height - 2);
+            float k = UiScale; var r = new Rectangle((int)(h.R.X * k) + Pad + 1, (int)(h.R.Y * k) + Pad + 1, (int)(h.R.Width * k) - 2, (int)(h.R.Height * k) - 2);
             if (h.Kind == "combo")
             {
                 var cb = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(r.X, r.Y + r.Height / 2 - 12, r.Width, 24), Font = new Font("Segoe UI", 9f) };
