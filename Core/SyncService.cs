@@ -127,17 +127,52 @@ namespace TeklifApp.Core
             return m;
         }
 
+        /// <summary>
+        /// Kaynağın "etkin" ayarı. Excel/CSV için aynıdır. XML/JSON için alan yolları sanal sütunlara (A, B, C...) çevrilir;
+        /// böylece güncelleme kodu kaynak türünü bilmeden aynı şekilde çalışır. Sanal satır 1 = başlık, 2+ = kayıtlar.
+        /// </summary>
+        public static SourceConfig Eff(SourceConfig cfg)
+        {
+            string f = (cfg.Format ?? "excel").ToLowerInvariant();
+            if (f != "xml" && f != "json") return cfg;
+            var e = new SourceConfig { Name = cfg.Name, Url = cfg.Url, Format = f, RecordPath = cfg.RecordPath, Headers = cfg.Headers, Sheet = "", HeaderRow = 1, DataStartRow = 2 };
+            for (int i = 0; i < cfg.Columns.Count; i++)
+                e.Columns.Add(new ColMap { Key = cfg.Columns[i].Key, Title = cfg.Columns[i].Title, Path = cfg.Columns[i].Path, Letter = U.ColName(i) });
+            return e;
+        }
+
         static async Task<List<string[]>> ReadSource(SourceConfig cfg, int firstRow, Action<string> say, CancellationToken ct)
         {
             if (string.IsNullOrWhiteSpace(cfg.Url)) throw new Exception("Bağlantı (link) ayarlanmamış. Ayarlar > Veri Kaynakları bölümünden giriniz.");
             say("İndiriliyor: " + cfg.Name);
-            string tmp = await Net.FetchToTemp(cfg.Url, ct).ConfigureAwait(false);
+            string tmp = await Net.FetchToTemp(cfg.Url, ct, cfg.Headers).ConfigureAwait(false);
             try
             {
                 say("Okunuyor: " + cfg.Name);
                 int max = MaxCol(cfg);
+                string f = (cfg.Format ?? "excel").ToLowerInvariant();
+                if (f == "xml") return await Task.Run(() => SourceReaders.BuildXml(tmp, cfg).Skip(Math.Max(0, firstRow - 1)).ToList(), ct).ConfigureAwait(false);
+                if (f == "json") return await Task.Run(() => SourceReaders.BuildJson(tmp, cfg).Skip(Math.Max(0, firstRow - 1)).ToList(), ct).ConfigureAwait(false);
+                if (f == "csv") return await Task.Run(() => SourceReaders.ReadCsv(tmp, max).Skip(Math.Max(0, firstRow - 1)).ToList(), ct).ConfigureAwait(false);
                 return await Task.Run(() => XlsxReader.Read(tmp, cfg.Sheet, firstRow, max), ct).ConfigureAwait(false);
             }
+            finally { try { File.Delete(tmp); } catch { } }
+        }
+
+        /// <summary>Ayar ekranındaki "Önizle": kaynaktan ilk kayıtları, eşleştirilen alanlarla birlikte getirir (hiçbir şey kaydetmez).</summary>
+        public static async Task<List<string[]>> PreviewAsync(SourceConfig cfg, int max = 25)
+        {
+            var eff = Eff(cfg);
+            var rows = await ReadSource(eff, eff.DataStartRow, s => { }, default(CancellationToken)).ConfigureAwait(false);
+            return rows.Take(max).Select(r => eff.Columns.Select(c => Cell(r, c.Letter)).ToArray()).ToList();
+        }
+
+        /// <summary>Ayar ekranındaki "Örnek kayıt": hangi alan yolunu yazacağınızı görmek için ham yapıyı gösterir.</summary>
+        public static async Task<string> SampleAsync(SourceConfig cfg)
+        {
+            if (string.IsNullOrWhiteSpace(cfg.Url)) throw new Exception("Önce bağlantıyı (link) girin.");
+            string tmp = await Net.FetchToTemp(cfg.Url, default(CancellationToken), cfg.Headers).ConfigureAwait(false);
+            try { return await Task.Run(() => SourceReaders.Sample(tmp, cfg)).ConfigureAwait(false); }
             finally { try { File.Delete(tmp); } catch { } }
         }
 
@@ -150,7 +185,7 @@ namespace TeklifApp.Core
         // ------------------------------ MALİYET ------------------------------
         static async Task<bool> SyncMaliyet(Action<string> say, CancellationToken ct)
         {
-            var cfg = App.Settings.Src("Maliyet");
+            var cfg = Eff(App.Settings.Src("Maliyet"));
             var rows = await ReadSource(cfg, cfg.DataStartRow, say, ct).ConfigureAwait(false);
             string lk = cfg.Columns.First(c => c.Key == "kod").Letter;
             string lm = cfg.Columns.First(c => c.Key == "malzeme").Letter;
@@ -176,7 +211,7 @@ namespace TeklifApp.Core
         // ------------------------------ MALİYETLER ------------------------------
         static async Task<bool> SyncMaliyetler(Action<string> say, CancellationToken ct)
         {
-            var cfg = App.Settings.Src("Maliyetler");
+            var cfg = Eff(App.Settings.Src("Maliyetler"));
             var rows = await ReadSource(cfg, cfg.HeaderRow, say, ct).ConfigureAwait(false);
             if (rows.Count == 0) throw new Exception("Kaynak sayfa boş.");
 
@@ -206,7 +241,7 @@ namespace TeklifApp.Core
         // ------------------------------ ÇALIŞMA DOSYASI ------------------------------
         static async Task<bool> SyncCalisma(Action<string> say, CancellationToken ct)
         {
-            var cfg = App.Settings.Src("Calisma");
+            var cfg = Eff(App.Settings.Src("Calisma"));
             var rows = await ReadSource(cfg, cfg.HeaderRow, say, ct).ConfigureAwait(false);
             if (rows.Count == 0) throw new Exception("Kaynak sayfa boş.");
 
@@ -239,7 +274,7 @@ namespace TeklifApp.Core
         // ------------------------------ ÜRÜNLER ------------------------------
         static async Task<bool> SyncUrunlerOther(Action<string> say, CancellationToken ct)
         {
-            var cfg = App.Settings.Src("Urunler");
+            var cfg = Eff(App.Settings.Src("Urunler"));
             var rows = await ReadSource(cfg, cfg.DataStartRow, say, ct).ConfigureAwait(false);
             Func<string, string> L = key => { var c = cfg.Columns.FirstOrDefault(x => x.Key == key); return c == null ? "" : c.Letter; };
             var list = new List<UrunRow>(); var sb = new StringBuilder();
@@ -270,7 +305,7 @@ namespace TeklifApp.Core
         static async Task<bool> SyncUrunler(Action<string> say, CancellationToken ct)
         {
             if (!App.IsKurumsal) return await SyncUrunlerOther(say, ct).ConfigureAwait(false);
-            var cfg = App.Settings.Src("Urunler");
+            var cfg = Eff(App.Settings.Src("Urunler"));
             var rows = await ReadSource(cfg, cfg.DataStartRow, say, ct).ConfigureAwait(false);
             string L(string key) => cfg.Columns.First(c => c.Key == key).Letter;
 
@@ -310,7 +345,7 @@ namespace TeklifApp.Core
         // ------------------------------ KURLAR ------------------------------
         static async Task<bool> SyncKurlar(Action<string> say, CancellationToken ct)
         {
-            var cfg = App.Settings.Src("Kurlar");
+            var cfg = Eff(App.Settings.Src("Kurlar"));
             var byDate = new Dictionary<long, KurRow>();
             foreach (var k in Store.Kurlar) byDate[k.T] = k;
             bool changed = false;
