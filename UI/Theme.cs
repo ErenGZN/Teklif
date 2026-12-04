@@ -231,7 +231,10 @@ namespace TeklifApp.UI
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
             Cursor = Cursors.Hand; Height = 36; Font = new Font("Segoe UI Semibold", 9.5f);
         }
-        public void FitWidth() { Width = TextRenderer.MeasureText(Text, Font).Width + 30; }
+        static readonly Font fNormal = new Font("Segoe UI Semibold", 9.5f), fSmall = new Font("Segoe UI Semibold", 8.5f);
+        public bool Compact { get; private set; }
+        public void SetCompact(bool c) { Compact = c; Font = c ? fSmall : fNormal; FitWidth(); }
+        public void FitWidth() { Width = TextRenderer.MeasureText(Text, Font).Width + (Compact ? 18 : 30); }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnPaint(PaintEventArgs e)
