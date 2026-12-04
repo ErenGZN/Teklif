@@ -102,17 +102,20 @@ namespace TeklifApp.UI
             }
         }
 
+        const int LW = 340, LH = 235;
+
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; var p = Theme.P; var st = State();
             g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             g.Clear(Parent != null ? Parent.BackColor : p.Back);
+            float zoom = ClientSize.Width / (float)LW; g.ScaleTransform(zoom, zoom);   // çizim 340x235 mantıksal alanda, gerçek boyuta ölçeklenir
 
             bool err = st == St.Error, warn = st == St.Overdue, off = st == St.Disabled;
             bool working = st == St.Healthy || st == St.Running;
             double speed = st == St.Running ? 2.2 : 1.0;
             Color cardC = err ? Theme.Blend(Color.FromArgb(220, 60, 60), p.Card, 0.12f) : warn ? Theme.Blend(Color.FromArgb(235, 170, 40), p.Card, 0.14f) : p.Card;
-            var card = new RectangleF(1, 1, Width - 3, Height - 3);
+            var card = new RectangleF(1, 1, LW - 3, LH - 3);
             using (var gp = Theme.Round(card, 14))
             {
                 using (var b = new SolidBrush(cardC)) g.FillPath(b, gp);
@@ -134,20 +137,20 @@ namespace TeklifApp.UI
                 default: chip = "⏳ Bekliyor"; chipC = p.Sub; break;
             }
             using (var f = new Font("Segoe UI", 8.5f, FontStyle.Bold)) using (var b = new SolidBrush(chipC))
-            { var sz = g.MeasureString(chip, f); g.DrawString(chip, f, b, Width - sz.Width - 12, 10); }
+            { var sz = g.MeasureString(chip, f); g.DrawString(chip, f, b, LW - sz.Width - 12, 10); }
 
             // ---- oda: arka duvar, pencere, saat
-            var wall = new RectangleF(12, 34, Width - 24, 118);
+            var wall = new RectangleF(12, 34, LW - 24, 118);
             using (var b = new SolidBrush(off ? Theme.Blend(p.Text, p.Card, 0.10f) : Theme.Blend(p.Accent, p.Card, 0.10f))) g.FillRectangle(b, wall);
             var win = new RectangleF(22, 44, 46, 38);
             using (var b = new LinearGradientBrush(win, off ? Color.FromArgb(40, 50, 70) : Color.FromArgb(150, 205, 240), off ? Color.FromArgb(20, 25, 40) : Color.FromArgb(220, 240, 252), 90f)) g.FillRectangle(b, win);
             using (var pen = new Pen(p.Border, 2f)) { g.DrawRectangle(pen, win.X, win.Y, win.Width, win.Height); g.DrawLine(pen, win.X + win.Width / 2, win.Y, win.X + win.Width / 2, win.Bottom); }
-            var cc = new PointF(Width - 130, 62);
+            var cc = new PointF(LW - 130, 62);
             using (var pen = new Pen(p.Sub, 1.5f)) { g.DrawEllipse(pen, cc.X - 13, cc.Y - 13, 26, 26); double a = t * (working ? 2 : 0.2); g.DrawLine(pen, cc.X, cc.Y, cc.X + (float)Math.Sin(a) * 10, cc.Y - (float)Math.Cos(a) * 10); g.DrawLine(pen, cc.X, cc.Y, cc.X + (float)Math.Sin(a / 12) * 7, cc.Y - (float)Math.Cos(a / 12) * 7); }
-            using (var b = new SolidBrush(Theme.Blend(p.Text, p.Card, 0.18f))) g.FillRectangle(b, 12, 152, Width - 24, 4);   // zemin çizgisi
+            using (var b = new SolidBrush(Theme.Blend(p.Text, p.Card, 0.18f))) g.FillRectangle(b, 12, 152, LW - 24, 4);   // zemin çizgisi
 
             // ---- sunucu dolabı (veri hedefi)
-            var rack = new RectangleF(Width - 62, 56, 38, 92);
+            var rack = new RectangleF(LW - 62, 56, 38, 92);
             using (var b = new SolidBrush(Color.FromArgb(55, 62, 76))) g.FillRectangle(b, rack);
             for (int i = 0; i < 4; i++)
             {
@@ -223,21 +226,21 @@ namespace TeklifApp.UI
             if (err)
             {
                 bool on = (int)(t * 5) % 2 == 0;
-                using (var b = new SolidBrush(on ? Color.Red : Color.DarkRed)) g.FillPie(b, Width / 2 - 14, 30, 28, 28, 180, 180);
+                using (var b = new SolidBrush(on ? Color.Red : Color.DarkRed)) g.FillPie(b, LW / 2 - 14, 30, 28, 28, 180, 180);
                 using (var b = new SolidBrush(Color.FromArgb(on ? 60 : 20, 255, 0, 0))) g.FillRectangle(b, wall);
                 string msg = "⚠ " + (string.IsNullOrEmpty(Status?.Msg) ? "Görev hata verdi" : Status.Msg);
                 if (msg.Length > 46) msg = msg.Substring(0, 46) + "…";
                 using (var f = new Font("Segoe UI", 8.5f, FontStyle.Bold))
                 {
                     var sz = g.MeasureString(msg, f);
-                    var bub = new RectangleF(Math.Max(10, (Width - sz.Width) / 2 - 8), 62, Math.Min(Width - 20, sz.Width + 16), 24);
+                    var bub = new RectangleF(Math.Max(10, (LW - sz.Width) / 2 - 8), 62, Math.Min(LW - 20, sz.Width + 16), 24);
                     using (var gp = Theme.Round(bub, 8)) { g.FillPath(Brushes.White, gp); g.DrawPath(Pens.Red, gp); }
                     g.DrawString(msg, f, Brushes.DarkRed, bub.X + 8, bub.Y + 4);
                 }
             }
             else if (warn)
             {
-                using (var f = new Font("Segoe UI Emoji", 16f)) g.DrawString("⚠", f, Brushes.Orange, Width / 2 - 14, 34 + (float)Math.Sin(t * 4) * 2);
+                using (var f = new Font("Segoe UI Emoji", 16f)) g.DrawString("⚠", f, Brushes.Orange, LW / 2 - 14, 34 + (float)Math.Sin(t * 4) * 2);
             }
             else if (off)
             {
@@ -246,7 +249,7 @@ namespace TeklifApp.UI
             }
 
             // ---- alt bilgi: ilerleme + son/sonraki çalışma
-            var bar = new RectangleF(14, 166, Width - 28, 8);
+            var bar = new RectangleF(14, 166, LW - 28, 8);
             using (var b = new SolidBrush(Theme.Blend(p.Text, p.Card, 0.10f))) g.FillPath(b, Theme.Round(bar, 4));
             Color pc = err ? Color.Red : warn ? Color.Orange : Color.FromArgb(40, 160, 95);
             if (st == St.Running) { float w = 70, x0 = bar.X + (float)(((t * 0.7) % 1.0) * (bar.Width - w)); using (var b = new SolidBrush(pc)) g.FillPath(b, Theme.Round(new RectangleF(x0, bar.Y, w, bar.Height), 4)); }
