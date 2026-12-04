@@ -256,8 +256,8 @@ namespace TeklifApp.UI
             {
                 int g = (c - FixedCols) / PerGroup, k = (c - FixedCols) % PerGroup;
                 var ci = pi < cache.Length && g < cache[pi].Length ? cache[pi][g] : new CostInfo();
-                int sel = ls == null ? 0 : ls.Group;
-                if (k == 0) e.Value = sel == g;
+                bool on = ls == null ? g == 0 : ls.EffGroups().Contains(g);     // birden fazla fiyat grubu seçilebilir
+                if (k == 0) e.Value = on;
                 else if (k == 1) e.Value = U.Money(ci.Price, cur);
                 else if (k == 2) e.Value = U.Money(ci.Mal, cur);
                 else if (k == 3) e.Value = U.Money(ci.Isc, cur);
@@ -281,7 +281,7 @@ namespace TeklifApp.UI
             {
                 int g = (e.ColumnIndex - FixedCols) / PerGroup, k = (e.ColumnIndex - FixedCols) % PerGroup;
                 if (k != 0) return;
-                if (v) ls.Group = g;          // gruplardan yalnızca biri seçili olabilir
+                ls.ToggleGroup(g, v);          // her işaretli grup teklifte ayrı satır olur
                 // işaret kaldırılırsa varsayılan (ilk grup) geçerli kalır
             }
             App.SaveOffer();
@@ -302,7 +302,7 @@ namespace TeklifApp.UI
             if (c >= FixedCols && c < FixedCols + PerGroup * groups)
             {
                 int g = (c - FixedCols) / PerGroup;
-                if (g == ls.Group)                              // seçili fiyat tipi: fiyat/malzeme/işçilik/nihai ayrı renk
+                if (ls.EffGroups().Contains(g))                              // seçili fiyat tipi: fiyat/malzeme/işçilik/nihai ayrı renk
                 {
                     Color gc = U.Hex(App.Settings.Groups[g].Color);
                     e.CellStyle.BackColor = Theme.Blend(gc, Theme.Dark ? Color.FromArgb(38, 42, 49) : Color.White, 0.42f);
