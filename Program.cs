@@ -11,10 +11,13 @@ namespace TeklifApp
         [STAThread]
         static int Main(string[] args)
         {
-            App.Init();
-
-            // Windows Görev Zamanlayıcı:  TeklifApp.exe --run-task Tumu   (arayüzsüz, arka planda çalışır)
+            int fi = Array.IndexOf(args, "--form");
             int idx = Array.IndexOf(args, "--run-task");
+            // Arka plan görevi: --form verilmemişse (eski görevler) Kurumsal form kabul edilir; arayüz açılışında son kullanılan form
+            string formArg = fi >= 0 && fi + 1 < args.Length ? args[fi + 1] : (idx >= 0 ? "Kurumsal" : null);
+            App.Init(formArg);
+
+            // Windows Görev Zamanlayıcı:  TeklifApp.exe --run-task Tumu --form Online   (arayüzsüz, arka planda çalışır)
             if (idx >= 0)
             {
                 string job = idx + 1 < args.Length ? args[idx + 1] : "Tumu";
