@@ -23,7 +23,7 @@ namespace TeklifApp.Core
 
         static string Compute()
         {
-            System.Version best = new System.Version(1, 1, 0);
+            System.Version best = new System.Version(1, 2, 0);
             try
             {
                 var a = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version;
@@ -50,18 +50,23 @@ namespace TeklifApp.Core
     public static class Paths
     {
         public static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TeklifApp");
-        public static string Data => Path.Combine(Root, "Data");
-        public static string Images => Path.Combine(Root, "ImgCache");
-        public static string SettingsFile => Path.Combine(Root, "settings.json");
-        public static string OfferFile => Path.Combine(Root, "offer.json");
-        public static string LogFile => Path.Combine(Root, "task.log");
+        /// <summary>Aktif form: Kurumsal (eski veriler kök klasörde kalır), Online, SSH (Profiles\Ad klasörü).</summary>
+        public static string Profile = "Kurumsal";
+        public static string Dir => Profile == "Kurumsal" ? Root : Path.Combine(Root, "Profiles", Profile);
+        public static string Data => Path.Combine(Dir, "Data");
+        public static string Images => Path.Combine(Dir, "ImgCache");
+        public static string SettingsFile => Path.Combine(Dir, "settings.json");
+        public static string OfferFile => Path.Combine(Dir, "offer.json");
+        public static string LogFile => Path.Combine(Dir, "task.log");
         public static string StampFile => Path.Combine(Data, "stamp.txt");
+        public static string GlobalFile => Path.Combine(Root, "app.json");
 
-        static Paths()
+        static Paths() { Directory.CreateDirectory(Root); Use("Kurumsal"); }
+
+        public static void Use(string profile)
         {
-            Directory.CreateDirectory(Root);
-            Directory.CreateDirectory(Data);
-            Directory.CreateDirectory(Images);
+            Profile = profile;
+            Directory.CreateDirectory(Dir); Directory.CreateDirectory(Data); Directory.CreateDirectory(Images);
         }
 
         /// <summary>Göreli yolları uygulama klasörüne göre çözer (Assets/logo.png gibi).</summary>
@@ -70,6 +75,13 @@ namespace TeklifApp.Core
             if (string.IsNullOrWhiteSpace(p)) return "";
             return Path.IsPathRooted(p) ? p : Path.Combine(AppContext.BaseDirectory, p);
         }
+    }
+
+    public class KarRange
+    {
+        public double Lo { get; set; }          // alt sınır (dahil)
+        public double Hi { get; set; }          // üst sınır (hariç); 0 = sınırsız
+        public double Rate { get; set; }        // kar oranı (0.5 = %50)
     }
 
     public class ColMap
@@ -173,6 +185,14 @@ namespace TeklifApp.Core
         public double Faaliyet { get; set; } = 0.14;    // Ürünler sekmesi üst alanı
         public double Nakliye { get; set; } = 0.05;
         public double Kdv { get; set; } = 0.10;
+        public double Montaj { get; set; } = 0;                  // SSH formu
+        public double OnlineIskonto { get; set; } = 0.25;        // Online formu: Ürünler sekmesindeki "Teklif" fiyatı iskontosu
+        public string FormCode { get; set; } = "";               // SSH: alt bilgi kodu (BRS.FRM.260_REV1)
+        public string DocBaseUrl { get; set; } = "https://cdn.ayensoftware.com/burosit/Urun_Dokumanlari/";
+        public string DocSuffix { get; set; } = ".pdf";
+        public List<KarRange> Ranges { get; set; } = new List<KarRange>();   // SSH: kar hesaplama aralıkları (Kabuller)
+        public bool FormInit { get; set; } = false;
+        [System.Text.Json.Serialization.JsonIgnore] public string FormKind { get; set; } = "Kurumsal";
 
         public string CompanyText { get; set; } =
             "BÜROSİT BÜRO DONANIMLARI SAN.TİC.AŞ.\nAdres: Demirtaş Organize Sanayi Bölgesi Nilüfer sok. No:5, 16369 Osmangazi/Bursa\nTel: 444 16 06, ERTUĞRULGAZİ VD, No: 193 001 0131";
@@ -187,10 +207,11 @@ namespace TeklifApp.Core
 
         public static readonly HashSet<string> BuiltinLabels = new HashSet<string> {
             "title","projectName","projectNo","customer","authorized","tel","email","salesManager","date","colNo","colImage","colCode",
-            "colDesc","colQty","colMaterial","colGroup","colList","colDisc","colTotal","sumTotal","vat","grand","note","noteText","lastPageText" };
+            "colDesc","colQty","colMaterial","colGroup","colList","colDisc","colTotal","sumTotal","vat","grand","note","noteText","lastPageText",
+            "colVat","colUnitVat","colUnit","amount","discount","subtotal","reportTitle","telMail","company" };
 
         // ---------------------------------------------------------------
-        public static AppSettings Load()
+        public static AppSettings Load(string form = "Kurumsal")
         {
             AppSettings s = null;
             try
@@ -200,6 +221,7 @@ namespace TeklifApp.Core
             }
             catch { s = null; }
             if (s == null) s = new AppSettings();
+            s.FormKind = form;
             s.EnsureDefaults();
             return s;
         }
@@ -225,6 +247,7 @@ namespace TeklifApp.Core
 
         public void EnsureDefaults()
         {
+            if (FormKind != "Kurumsal") { EnsureOtherDefaults(); return; }
             Func<string, string, int, int, SourceConfig> mk = (name, sheet, hr, ds) =>
                 new SourceConfig { Name = name, Sheet = sheet, HeaderRow = hr, DataStartRow = ds };
             string baseUrl = "https://cdn.ayensoftware.com/burosit/FiyatListesi/";
@@ -347,6 +370,102 @@ namespace TeklifApp.Core
                 Tasks.Add(new TaskItem { Name = "Tüm verileri güncelle", Job = "Tumu", Unit = "Gün", Every = 1, StartTime = "08:00", Enabled = true });
                 Tasks.Add(new TaskItem { Name = "Günlük kurları kaydet", Job = "Kurlar", Unit = "Gün", Every = 1, StartTime = "16:00", Enabled = true });
             }
+        }
+
+        // ------------- Online / SSH formları için varsayılanlar -------------
+        void EnsureOtherDefaults()
+        {
+            bool ssh = FormKind == "SSH";
+            string baseUrl = "https://cdn.ayensoftware.com/burosit/FiyatListesi/";
+            Func<string, string, int, int, SourceConfig> mk = (name, sheet, hr, ds) => new SourceConfig { Name = name, Sheet = sheet, HeaderRow = hr, DataStartRow = ds };
+
+            if (!FormInit)
+            {
+                FormInit = true;
+                ImageBaseUrl = ssh ? "https://cdn.ayensoftware.com/burosit/Teklif_Gorsel/" : "https://cdn.ayensoftware.com/burosit/Urun_Gorselleri/";
+                ImageSuffix = ssh ? ".jpg" : "-1.jpg";
+                Kdv = ssh ? 0.20 : 0.10;
+                Faaliyet = 0.14; Nakliye = ssh ? 0.04 : 0.10; Montaj = 0;
+                FormCode = ssh ? "BRS.FRM.260_REV1" : "";
+                if (ssh)
+                {
+                    Ranges = new List<KarRange> { new KarRange { Lo = 0, Hi = 200, Rate = 0.5 }, new KarRange { Lo = 200, Hi = 500, Rate = 0.6 },
+                        new KarRange { Lo = 500, Hi = 2000, Rate = 1.0 }, new KarRange { Lo = 2000, Hi = 0, Rate = 1.5 } };
+                    People = new List<Person> { new Person { Name = "Teknik Servis", Email = "teknik.servis@burosit.com", Phone = "0531 101 24 75" } };
+                }
+                Labels.Clear(); Tasks.Clear(); Sources.Clear();
+            }
+            if (!ssh && (!Sources.ContainsKey("Urunler") || Sources["Urunler"].Columns.Count == 0))
+            {   // Online: Ürünler sekmesi C-J ← linkteki A-H
+                var c = mk("Urunler", "", 1, 2); c.Url = baseUrl + "Online_Fiyat_Listesi.xlsx";
+                c.Columns.Add(new ColMap("kategori", "Kategori", "A")); c.Columns.Add(new ColMap("kod2", "No", "B"));
+                c.Columns.Add(new ColMap("kod", "Varyant No", "C")); c.Columns.Add(new ColMap("v2", "Varyant No2", "D"));
+                c.Columns.Add(new ColMap("v3", "Varyant No 3", "E")); c.Columns.Add(new ColMap("tanim", "Online Açıklama", "F"));
+                c.Columns.Add(new ColMap("renk", "Online Renk", "G")); c.Columns.Add(new ColMap("fiyat0", "Online Satış Fiyatı", "H"));
+                Sources["Urunler"] = c;
+            }
+            if (ssh && (!Sources.ContainsKey("Urunler") || Sources["Urunler"].Columns.Count == 0))
+            {   // SSH: Ürünler sekmesi E-J ← linkteki E-J (Parça Kodu, Tanımı, Malzeme, İşçilik)
+                var c = mk("Urunler", "", 2, 3); c.Url = baseUrl + "SSH_Parca_Listesi.xlsx";
+                c.Columns.Add(new ColMap("kod", "Parça Kodu", "E")); c.Columns.Add(new ColMap("tanim", "Tanımı", "G"));
+                c.Columns.Add(new ColMap("malzeme", "Malzeme", "I")); c.Columns.Add(new ColMap("iscilik", "İşçilik", "J"));
+                Sources["Urunler"] = c;
+            }
+            if (!ssh && (!Sources.ContainsKey("Maliyet") || Sources["Maliyet"].Columns.Count == 0))
+            {
+                var c = mk("Maliyet", "Maddeler", 1, 2); c.Url = baseUrl + "Bürosit Aylık Maliyet.xlsx";
+                c.Columns.Add(new ColMap("kod", "Ürün Kodu", "A")); c.Columns.Add(new ColMap("malzeme", "Maliyet (Malzeme)", "AB")); c.Columns.Add(new ColMap("iscilik", "İşçilik", "AC"));
+                Sources["Maliyet"] = c;
+            }
+            if (!Sources.ContainsKey("Kurlar") || Sources["Kurlar"].Columns.Count == 0)
+            {
+                var c = mk("Kurlar", "", 1, 2); c.Url = baseUrl + "Kurlar.xlsx";
+                c.Columns.Add(new ColMap("tarih", "Tarih", "A")); c.Columns.Add(new ColMap("usd", "USD", "B")); c.Columns.Add(new ColMap("eur", "EUR", "C")); c.Columns.Add(new ColMap("gbp", "GBP", "D"));
+                Sources["Kurlar"] = c;
+            }
+            if (Ranges.Count == 0 && ssh) Ranges.Add(new KarRange { Lo = 0, Hi = 0, Rate = 0.5 });
+            if (People.Count == 0)
+                foreach (var x in new AppSettings().DefaultPeople()) People.Add(x);
+            if (FooterImages.Count == 0)
+                FooterImages.AddRange(new[] { "Assets/garanti.png", "Assets/alt_serit.png", "Assets/alt_ikon1.png", "Assets/alt_ikon2.png", "Assets/alt_ikon3.png" });
+            if (Labels.Count == 0) Labels.AddRange(DefaultLabels(ssh));
+            if (Tasks.Count == 0)
+            {
+                Tasks.Add(new TaskItem { Name = "Tüm verileri güncelle", Job = "Tumu", Unit = "Gün", Every = 1, StartTime = "08:00", Enabled = true });
+                Tasks.Add(new TaskItem { Name = "Günlük kurları kaydet", Job = "Kurlar", Unit = "Gün", Every = 1, StartTime = "16:00", Enabled = true });
+            }
+        }
+
+        public List<Person> DefaultPeople()
+        {
+            var l = new List<Person>();
+            string[][] p = { new[]{"Muharrem ARSLAN","muharrem.arslan@burosit.com","0532 722 10 83"}, new[]{"Meral KABRAN","meral.kabran@burosit.com","0507 980 21 60"},
+                new[]{"İlhan BİLBEY","ilhan.bilbey@burosit.com","0533 355 11 75"}, new[]{"Vahit TÜRKÖZ","vahit.turkoz@burosit.com","0507 980 22 34"},
+                new[]{"Ziya TANOĞLU","ziya.tanoglu@burosit.com","0531 101 24 43"}, new[]{"Emine BAYAZIT","emine.bayazit@burosit.com","0507 980 21 02"},
+                new[]{"Gürkan İNCİ","gurkan.inci@burosit.com","0507 980 22 33"}, new[]{"Engin YURDOĞLU","engin.yurdoglu@burosit.com","0507 980 22 19"},
+                new[]{"Vedat ÇAKIR","vedat.cakir@burosit.com","0507 980 22 49"}, new[]{"Eren GEZEN","eren.gezen@burosit.com","0507 980 21 20"} };
+            foreach (var x in p) l.Add(new Person { Name = x[0], Email = x[1], Phone = x[2] });
+            return l;
+        }
+
+        static List<LabelRow> DefaultLabels(bool ssh)
+        {
+            const string note = "   Fiyat teklifi iletilen tarih itibarı ile 14 gün geçerlidir.   \n   Ödemeyi aşağıda paylaşılan banka bilgilerine havale olarak iletebilirsiniz.\n     Banka Bilgileri : Yapı Kredi\n     Hesap Sahibi: BÜROSİT BÜRO DONANIMLARI SAN. TİC. A.Ş.\n     IBAN Numarası: TR500006701000000071093699";
+            const string noteEn = "   This quotation is valid for 14 days from the date it was issued.   \n   You can pay by bank transfer to the account below.\n     Bank: Yapı Kredi\n     Account Holder: BÜROSİT BÜRO DONANIMLARI SAN. TİC. A.Ş.\n     IBAN: TR500006701000000071093699";
+            Func<string, string, LabelRow> L = (k, t) => new LabelRow(k, t, t);   // Excel'deki metinler zaten TR/EN karışıktır
+            var l = new List<LabelRow>();
+            l.Add(L("title", ssh ? "BÜROSİT SSH FİYAT TEKLİFİ" : "BÜROSİT FİYAT TEKLİFİ"));
+            l.Add(L("date", "Tarih / Date:")); l.Add(L("projectName", "FİRMA ADI / COMPANY NAME:")); l.Add(L("authorized", "YETKİLİ KİŞİ / AUTHORITY :"));
+            l.Add(L("tel", "Tel:")); l.Add(L("email", "e-mail:")); l.Add(L("telMail", "Tel / e-mail:")); l.Add(L("salesManager", "Satış Yöneticisi /\nSales Supervisor:"));
+            l.Add(L("reportTitle", "TEKNİK SERVİS RAPORU"));
+            l.Add(L("colNo", ssh ? "No" : "")); l.Add(L("colImage", ssh ? "Görsel" : "ÜRÜN GÖRSELİ\nProduct Photo")); l.Add(L("colCode", "ÜRÜN KODU\nProduct Code"));
+            l.Add(L("colDesc", "ÜRÜN TANIMI / AÇIKLAMA / RENK BİLGİLERİ\nProduct Description")); l.Add(L("colQty", "MİKTAR\nQuantity"));
+            l.Add(L("colList", "BİRİM LİSTE FİYATI")); l.Add(L("colDisc", "BİRİM İSKONTOLU FİYATI")); l.Add(L("colVat", "%10 KDV")); l.Add(L("colUnitVat", "BİRİM KDV DAHİL TOPLAM"));
+            l.Add(L("colUnit", "BİRİM FİYAT\nUnit Price")); l.Add(L("colTotal", ssh ? "TOPLAM FİYAT\nTotal" : "GENEL TOPLAM"));
+            l.Add(L("amount", "TUTAR / AMOUNT")); l.Add(L("discount", "İSKONTO / DISCOUNT")); l.Add(L("subtotal", "ALT TOPLAM / SUB-TOTAL"));
+            l.Add(L("sumTotal", "ARA TOPLAM")); l.Add(L("vat", ssh ? "KDV" : "KDV")); l.Add(L("grand", ssh ? "GENEL TOPLAM / FINAL TOTAL" : "TOPLAM"));
+            l.Add(L("note", "NOT:")); l.Add(new LabelRow("noteText", note, noteEn));
+            return l;
         }
 
         // ------------- şifre -------------
