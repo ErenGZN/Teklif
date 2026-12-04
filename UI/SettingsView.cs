@@ -134,8 +134,16 @@ namespace TeklifApp.UI
             host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
             Controls.Add(host); Controls.Add(nav);
 
-            string[] names = { "🛠 Genel", "🎨 Görünüm", "🔗 Veri Kaynakları", "🏷 Fiyat Grupları", "🗂 Kategoriler", "🌐 Teklif Metinleri", "👥 Kişiler", "⏰ Görevler", "🏢 Görev Ofisleri" };
-            Func<Control>[] pages = { PageGeneral, PageAppearance, PageSources, PageGroups, PageCategories, PageLabels, PagePeople, PageTasks, () => new OfficeView() };
+            var nl = new List<string> { "🛠 Genel", "🎨 Görünüm", "🔗 Veri Kaynakları" };
+            var pl = new List<Func<Control>> { PageGeneral, PageAppearance, PageSources };
+            if (App.IsKurumsal) { nl.Add("🏷 Fiyat Grupları"); pl.Add(PageGroups); nl.Add("🗂 Kategoriler"); pl.Add(PageCategories); }
+            if (App.IsSsh) { nl.Add("📐 Kabuller (Kar Aralıkları)"); pl.Add(PageRanges); }
+            nl.Add("🌐 Teklif Metinleri"); pl.Add(PageLabels);
+            nl.Add("👥 Kişiler"); pl.Add(PagePeople);
+            nl.Add("⏰ Görevler"); pl.Add(PageTasks);
+            nl.Add("🏢 Görev Ofisleri"); pl.Add(() => new OfficeView());
+            string[] names = nl.ToArray();
+            Func<Control>[] pages = pl.ToArray();
             for (int i = 0; i < names.Length; i++)
             {
                 int idx = i;
@@ -225,6 +233,9 @@ namespace TeklifApp.UI
             text("CompanyText", "Teklif üst orta adres/bilgi metni", s.CompanyText.Replace("\n", "\r\n"), true);
             text("ImageBaseUrl", "Ürün görseli linki (başlangıç)", s.ImageBaseUrl, false);
             text("ImageSuffix", "Ürün görseli uzantısı/eki (ör. .jpg veya -1.jpg)", s.ImageSuffix, false);
+            text("DocBaseUrl", "Döküman linki (başlangıç)", s.DocBaseUrl, false);
+            text("DocSuffix", "Döküman uzantısı (ör. .pdf)", s.DocSuffix, false);
+            if (App.IsSsh) text("FormCode", "Form kodu (teklif alt bilgisi)", s.FormCode, false);
             text("Kdv", "KDV oranı (%)", (s.Kdv * 100).ToString("0.##", U.TR), false);
             text("UpdateManifestUrl", "Sürüm güncelleme bağlantısı (JSON)", s.UpdateManifestUrl, false);
 
@@ -234,7 +245,7 @@ namespace TeklifApp.UI
 
             var save = Theme.MakeButton("💾 Kaydet", (a, e) =>
             {
-                s.AppName = fields["AppName"].Text; s.AppIcon = fields["AppIcon"].Text.Trim();
+                s.AppName = fields["AppName"].Text; App.Global.AppName = s.AppName; App.SaveGlobal(); s.AppIcon = fields["AppIcon"].Text.Trim();
                 s.LeftLogo = fields["LeftLogo"].Text.Trim(); s.RightLogo = fields["RightLogo"].Text.Trim();
                 s.Watermark1 = fields["Watermark1"].Text.Trim(); s.Watermark2 = fields["Watermark2"].Text.Trim(); s.Watermark3 = fields["Watermark3"].Text.Trim();
                 int al; s.WatermarkAlpha = int.TryParse(fields["WatermarkAlpha"].Text, out al) ? Math.Max(0, Math.Min(100, al)) : 20;
@@ -245,6 +256,8 @@ namespace TeklifApp.UI
                 string newBase = fields["ImageBaseUrl"].Text.Trim(), newSuf = fields["ImageSuffix"].Text.Trim();
                 bool imgChanged = newBase != s.ImageBaseUrl || newSuf != s.ImageSuffix;
                 s.ImageBaseUrl = newBase; s.ImageSuffix = newSuf;
+                s.DocBaseUrl = fields["DocBaseUrl"].Text.Trim(); s.DocSuffix = fields["DocSuffix"].Text.Trim();
+                if (App.IsSsh) s.FormCode = fields["FormCode"].Text.Trim();
                 double kdv; s.Kdv = U.TryNum(fields["Kdv"].Text.Replace("%", ""), out kdv) ? kdv / 100.0 : 0.10;
                 s.UpdateManifestUrl = fields["UpdateManifestUrl"].Text.Trim();
                 if (pw.Text.Length > 0) { if (pw.Text.Length < 4) { MessageBox.Show("Şifre en az 4 karakter olmalı.", "Uyarı"); return; } s.SetPassword(pw.Text); pw.Clear(); }
@@ -331,7 +344,7 @@ namespace TeklifApp.UI
         {
             var p = new Panel();
             var cmb = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList };
-            string[] keys = { "Urunler", "Calisma", "Maliyetler", "Maliyet", "Kurlar" };
+            string[] keys = App.IsKurumsal ? new[] { "Urunler", "Calisma", "Maliyetler", "Maliyet", "Kurlar" } : App.IsOnline ? new[] { "Urunler", "Maliyet", "Kurlar" } : new[] { "Urunler", "Kurlar" };
             foreach (var k in keys) cmb.Items.Add(SyncService.JobTitle(k) + "  (" + k + ")");
             var holder = new Panel { Dock = DockStyle.Fill };
             cmb.SelectedIndexChanged += (s, e) =>
@@ -370,6 +383,31 @@ namespace TeklifApp.UI
                 MessageBox.Show("Kaydedildi ve Çalışma Dosyası değerleri yeniden hesaplandı.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
             return Wrap(g, save, "Örn. \"C-TİP 4 (SYNERGY)\" gibi değerler değişirse buradan güncelleyin.");
+        }
+
+        // ---------------------------------------------------------- KABULLER (SSH): ham maliyete göre kar oranı
+        Control PageRanges()
+        {
+            var g = NewGrid(true);
+            g.Columns.Add("lo", "Ham maliyet — alt sınır (TL, dahil)");
+            g.Columns.Add("hi", "Üst sınır (TL, hariç) — boş/0 = sınırsız");
+            g.Columns.Add("rate", "Kar oranı (%)");
+            foreach (var r in App.Settings.Ranges) g.Rows.Add(r.Lo.ToString(U.TR), r.Hi.ToString(U.TR), (r.Rate * 100).ToString("0.##", U.TR));
+            Action save = () =>
+            {
+                var list = new List<KarRange>(); double d;
+                foreach (DataGridViewRow r in g.Rows)
+                {
+                    if (r.IsNewRow) continue;
+                    string a = Convert.ToString(r.Cells[0].Value ?? ""), b = Convert.ToString(r.Cells[1].Value ?? ""), c = Convert.ToString(r.Cells[2].Value ?? "");
+                    if (a.Trim() == "" && b.Trim() == "" && c.Trim() == "") continue;
+                    list.Add(new KarRange { Lo = U.TryNum(a, out d) ? d : 0, Hi = U.TryNum(b, out d) ? d : 0, Rate = U.TryNum(c.Replace("%", ""), out d) ? d / 100.0 : 0 });
+                }
+                App.Settings.Ranges = list.OrderBy(x => x.Lo).ToList();
+                App.SaveSettings(); App.Raise("offer");
+                MessageBox.Show("Kaydedildi. Teklifteki Kar % ve birim fiyatlar yeni aralıklara göre güncellendi.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            return Wrap(g, save, "Satır ekleyip silebilirsiniz. Ham maliyet (Malzeme + İşçilik) hangi aralığa düşerse o satırdaki kar oranı uygulanır.");
         }
 
         // ---------------------------------------------------------- KATEGORİLER
