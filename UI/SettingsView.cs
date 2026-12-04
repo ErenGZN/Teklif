@@ -140,6 +140,7 @@ namespace TeklifApp.UI
             if (App.IsSsh) { nl.Add("📐 Kabuller (Kar Aralıkları)"); pl.Add(PageRanges); }
             nl.Add("🌐 Teklif Metinleri"); pl.Add(PageLabels);
             nl.Add("👥 Kişiler"); pl.Add(PagePeople);
+            nl.Add("🏷 Teklif Durumları"); pl.Add(PageStatuses);
             nl.Add("⏰ Görevler"); pl.Add(PageTasks);
             nl.Add("🏢 Görev Ofisleri"); pl.Add(() => new OfficeView());
             string[] names = nl.ToArray();
@@ -235,6 +236,7 @@ namespace TeklifApp.UI
             text("ImageSuffix", "Ürün görseli uzantısı/eki (ör. .jpg veya -1.jpg)", s.ImageSuffix, false);
             text("DocBaseUrl", "Döküman linki (başlangıç)", s.DocBaseUrl, false);
             text("DocSuffix", "Döküman uzantısı (ör. .pdf)", s.DocSuffix, false);
+            text("DocKeyLength", "Döküman anahtarı: ürün kodunun ilk kaç hanesi (0 = tamamı)", s.DocKeyLength.ToString(), false);
             if (App.IsSsh) text("FormCode", "Form kodu (teklif alt bilgisi)", s.FormCode, false);
             text("Kdv", "KDV oranı (%)", (s.Kdv * 100).ToString("0.##", U.TR), false);
             text("UpdateManifestUrl", "Sürüm güncelleme bağlantısı (JSON)", s.UpdateManifestUrl, false);
@@ -257,6 +259,7 @@ namespace TeklifApp.UI
                 bool imgChanged = newBase != s.ImageBaseUrl || newSuf != s.ImageSuffix;
                 s.ImageBaseUrl = newBase; s.ImageSuffix = newSuf;
                 s.DocBaseUrl = fields["DocBaseUrl"].Text.Trim(); s.DocSuffix = fields["DocSuffix"].Text.Trim();
+                int dk; s.DocKeyLength = int.TryParse(fields["DocKeyLength"].Text, out dk) ? Math.Max(0, Math.Min(30, dk)) : 3;
                 if (App.IsSsh) s.FormCode = fields["FormCode"].Text.Trim();
                 double kdv; s.Kdv = U.TryNum(fields["Kdv"].Text.Replace("%", ""), out kdv) ? kdv / 100.0 : 0.10;
                 s.UpdateManifestUrl = fields["UpdateManifestUrl"].Text.Trim();
@@ -383,6 +386,40 @@ namespace TeklifApp.UI
                 MessageBox.Show("Kaydedildi ve Çalışma Dosyası değerleri yeniden hesaplandı.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
             return Wrap(g, save, "Örn. \"C-TİP 4 (SYNERGY)\" gibi değerler değişirse buradan güncelleyin.");
+        }
+
+        // ---------------------------------------------------------- TEKLİF DURUMLARI (tüm formlar)
+        Control PageStatuses()
+        {
+            var g = NewGrid(true);
+            g.Columns.Add("n", "Durum adı (örn. Onaylandı)");
+            g.Columns.Add("c", "Renk kodu (#RRGGBB)");
+            foreach (var x in App.Settings.Statuses) g.Rows.Add(x.Name, x.Color);
+            g.CellFormatting += (a, e) =>
+            {
+                if (e.ColumnIndex == 1 && e.RowIndex >= 0 && e.RowIndex < g.Rows.Count && !g.Rows[e.RowIndex].IsNewRow)
+                    try { e.CellStyle.BackColor = ColorTranslator.FromHtml(Convert.ToString(g.Rows[e.RowIndex].Cells[1].Value ?? "")); e.CellStyle.ForeColor = Color.White; } catch { }
+            };
+            Action save = () =>
+            {
+                var list = new List<StatusItem>(); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (DataGridViewRow r in g.Rows)
+                {
+                    if (r.IsNewRow) continue;
+                    string n = Convert.ToString(r.Cells[0].Value ?? "").Trim(); if (n == "" || !seen.Add(n)) continue;
+                    string c = Convert.ToString(r.Cells[1].Value ?? "").Trim();
+                    try { ColorTranslator.FromHtml(c); } catch { c = "#9E9E9E"; }
+                    list.Add(new StatusItem { Name = n, Color = c });
+                }
+                App.Settings.Statuses = list; App.SaveSettings(); App.Raise("archive");
+                MessageBox.Show("Kaydedildi. Tekliflerim sekmesinde durumlar ve filtre güncellendi.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            var pick = Theme.MakeButton("🎨 Seçili satırın rengini seç", (a, e) =>
+            {
+                if (g.CurrentRow == null || g.CurrentRow.IsNewRow) return;
+                using (var cd = new ColorDialog()) if (cd.ShowDialog() == DialogResult.OK) g.CurrentRow.Cells[1].Value = ColorTranslator.ToHtml(cd.Color);
+            }, true);
+            return Wrap(g, save, "Durum ekleyip silebilir, adını ve rengini değiştirebilirsiniz. Tekliflerim sekmesinde teklife durum atanır ve duruma göre filtrelenir.", pick);
         }
 
         // ---------------------------------------------------------- KABULLER (SSH): ham maliyete göre kar oranı
