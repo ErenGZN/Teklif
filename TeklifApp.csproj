@@ -9,9 +9,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>TeklifApp</AssemblyName>
     <RootNamespace>TeklifApp</RootNamespace>
-    <Version>1.2.1</Version>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <ForceDesignerDpiUnaware>true</ForceDesignerDpiUnaware>
+    <Version>1.3.0</Version>
     <InvariantGlobalization>false</InvariantGlobalization>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <SatelliteResourceLanguages>tr</SatelliteResourceLanguages>
