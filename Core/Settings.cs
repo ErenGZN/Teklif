@@ -23,7 +23,7 @@ namespace TeklifApp.Core
 
         static string Compute()
         {
-            System.Version best = new System.Version(1, 2, 0);
+            System.Version best = new System.Version(1, 2, 1);
             try
             {
                 var a = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version;
@@ -75,6 +75,13 @@ namespace TeklifApp.Core
             if (string.IsNullOrWhiteSpace(p)) return "";
             return Path.IsPathRooted(p) ? p : Path.Combine(AppContext.BaseDirectory, p);
         }
+    }
+
+    /// <summary>Kayıtlı teklif durumu (Onaylandı, Beklemede...). Ayarlar > Teklif Durumları'ndan düzenlenir.</summary>
+    public class StatusItem
+    {
+        public string Name { get; set; } = "";
+        public string Color { get; set; } = "#9E9E9E";
     }
 
     public class KarRange
@@ -192,6 +199,9 @@ namespace TeklifApp.Core
         public string DocSuffix { get; set; } = ".pdf";
         public List<KarRange> Ranges { get; set; } = new List<KarRange>();   // SSH: kar hesaplama aralıkları (Kabuller)
         public bool FormInit { get; set; } = false;
+        public List<StatusItem> Statuses { get; set; } = new List<StatusItem>();
+        public bool StatusInit { get; set; } = false;
+        public int DocKeyLength { get; set; } = 3;               // döküman linki için ürün kodunun ilk kaç hanesi (0 = tamamı)
         [System.Text.Json.Serialization.JsonIgnore] public string FormKind { get; set; } = "Kurumsal";
 
         public string CompanyText { get; set; } =
@@ -245,8 +255,21 @@ namespace TeklifApp.Core
 
         public SourceConfig Src(string name) => Sources[name];
 
+        void EnsureStatuses()
+        {
+            if (StatusInit) return;
+            StatusInit = true;
+            if (Statuses.Count == 0)
+            {
+                Statuses.Add(new StatusItem { Name = "Beklemede", Color = "#F0B400" });
+                Statuses.Add(new StatusItem { Name = "Onaylandı", Color = "#2E9E5B" });
+                Statuses.Add(new StatusItem { Name = "Reddedildi", Color = "#D64545" });
+            }
+        }
+
         public void EnsureDefaults()
         {
+            EnsureStatuses();
             if (FormKind != "Kurumsal") { EnsureOtherDefaults(); return; }
             Func<string, string, int, int, SourceConfig> mk = (name, sheet, hr, ds) =>
                 new SourceConfig { Name = name, Sheet = sheet, HeaderRow = hr, DataStartRow = ds };
