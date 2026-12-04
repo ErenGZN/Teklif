@@ -47,6 +47,13 @@ namespace TeklifApp.Core
 
         public static void ForgetFailures() { failed.Clear(); }
 
+        /// <summary>Form değişince bellekteki küçük resimler atılır (disk önbelleği her formda ayrıdır).</summary>
+        public static void ClearMemory()
+        {
+            foreach (var im in mem.Values) { try { im.Dispose(); } catch { } }
+            mem.Clear(); failed.Clear(); pending.Clear();
+        }
+
         /// <summary>Küçük resmi döndürür; henüz yoksa null döner ve arka planda yüklemeyi başlatır.</summary>
         public static Image Get(string kod, int maxH)
         {
