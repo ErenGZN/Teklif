@@ -29,7 +29,7 @@ namespace TeklifApp.UI
     /// Calibri yazı boyutları, ince kenarlıklar, gri başlık/ayraç bantları, silik ikonlar, silik geniş logo ve alt görsel şeridi.
     /// Ekranda, PDF'te ve Excel dışa aktarmada aynı görünüm için tek çizim kodu kullanılır.
     /// </summary>
-    public static class SheetRenderer
+    public static partial class SheetRenderer
     {
         // Excel sütun genişlikleri (piksel): B C D E F G H I J K
         public static readonly float[] ColW = { 24, 148, 82, 198, 53, 100, 100, 100, 100, 108 };
@@ -98,7 +98,7 @@ namespace TeklifApp.UI
             else g.DrawImage(img, Rectangle.Round(dest), 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, attr);
         }
 
-        static ImageAttributes Alpha(float a)
+        internal static ImageAttributes Alpha(float a)
         {
             var ia = new ImageAttributes();
             ia.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Max(0f, Math.Min(1f, a)) }, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
@@ -130,6 +130,8 @@ namespace TeklifApp.UI
         /// <summary>Tüm teklifi (0,0) noktasından başlayarak çizer. internalCols=true ise sağa dahili maliyet sütunlarını da ekler (sadece ekranda).</summary>
         public static RenderResult Draw(Graphics g, SheetModel m, bool internalCols)
         {
+            if (m.Form == "Online") return DrawOnline(g, m, internalCols);
+            if (m.Form == "SSH") return DrawSsh(g, m, internalCols);
             var s = App.Settings;
             noBorders = m.NoBorders;
             var res = new RenderResult();
@@ -228,6 +230,7 @@ namespace TeklifApp.UI
 
             // ---------------- ÜRÜN SATIRLARI ----------------
             Font fp = F(7);
+            var dup = new HashSet<string>(m.Lines.GroupBy(x => x.Kod).Where(x => x.Count() > 1).Select(x => x.Key));
             for (int n = 0; n < m.Lines.Count; n++)
             {
                 var l = m.Lines[n];
@@ -242,7 +245,7 @@ namespace TeklifApp.UI
                 Txt(g, l.Kod, fp, Color.Black, new RectangleF(cx[2], y, cx[3] - cx[2], h), StringAlignment.Near);
                 Txt(g, desc, fp, Color.Black, new RectangleF(cx[3], y, cx[4] - cx[3], h), StringAlignment.Near);
                 Txt(g, Qty(l.Qty), fp, Color.Black, new RectangleF(cx[4], y, cx[5] - cx[4], h), StringAlignment.Center, StringAlignment.Center, false, 0);
-                Txt(g, l.Material, fp, Color.Black, new RectangleF(cx[5], y, cx[6] - cx[5], h), StringAlignment.Center);
+                Txt(g, string.IsNullOrEmpty(l.Material) && dup.Contains(l.Kod) ? l.GrupAdi : l.Material, fp, Color.Black, new RectangleF(cx[5], y, cx[6] - cx[5], h), StringAlignment.Center);
                 Txt(g, l.ProductGroup, fp, Color.Black, new RectangleF(cx[6], y, cx[7] - cx[6], h), StringAlignment.Center);
                 Txt(g, m.Money(l.List), fp, Color.Black, new RectangleF(cx[7], y, cx[8] - cx[7], h), StringAlignment.Center, StringAlignment.Center, false, 0);
                 Txt(g, m.Money(l.Unit), fp, Color.Black, new RectangleF(cx[8], y, cx[9] - cx[8], h), StringAlignment.Center, StringAlignment.Center, false, 0);
@@ -254,7 +257,7 @@ namespace TeklifApp.UI
                 if (internalCols)
                 {
                     var fill = Color.FromArgb(0xF2, 0xF2, 0xF2);
-                    string[] iv = { (l.Discount * 100).ToString("0.##", U.TR) + " %", l.Kod, m.Money(l.Mat), m.Money(l.Isc), m.Money(l.Nihai), U.Pct(l.Kar) };
+                    string[] iv = { (l.Discount * 100).ToString("0.##", U.TR) + " %", l.Kod + (dup.Contains(l.Kod) ? " · " + l.GrupAdi : ""), m.Money(l.Mat), m.Money(l.Isc), m.Money(l.Nihai), U.Pct(l.Kar) };
                     for (int i = 0; i < 6; i++)
                     {
                         var r = new RectangleF(ic[i], y, ic[i + 1] - ic[i], h);
