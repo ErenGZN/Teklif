@@ -302,11 +302,19 @@ namespace TeklifApp.UI
                 Txt(g, tl[i], F(8), Color.Black, rl, StringAlignment.Center, StringAlignment.Center, false, 2);
                 Txt(g, m.Money(tv[i]), F(7), TextC, rv, StringAlignment.Center, StringAlignment.Center, false, 0);
             }
-            // oran girişleri (F29 iskonto, F31 KDV): sütun F içinde
-            var rd = new RectangleF(cx[4], y + th, cx[5] - cx[4], th); Txt(g, (m.IskontoOran * 100).ToString("0.##", U.TR) + "%", F(7), TextC, rd, StringAlignment.Center, StringAlignment.Center, false, 0);
-            res.Hits.Add(new Hit { R = rd, Id = "sshdisc", Text = (m.IskontoOran * 100).ToString("0.##", U.TR) });
-            var rk = new RectangleF(cx[4], y + th * 3, cx[5] - cx[4], th); Txt(g, (m.KdvRate * 100).ToString("0.##", U.TR) + "%", F(7), TextC, rk, StringAlignment.Center, StringAlignment.Center, false, 0);
-            res.Hits.Add(new Hit { R = rk, Id = "sshkdv", Text = (m.KdvRate * 100).ToString("0.##", U.TR) });
+            // İskonto ve KDV oranı giriş alanları: yazdırılan alanda DEĞİL, sağdaki dahili alanda (ilgili satırların hizasında)
+            if (internalCols)
+            {
+                Color inFill = Color.FromArgb(0xFF, 0xF2, 0xCC);
+                string[] pl2 = { "İskonto %", "KDV %" }; double[] pv2 = { m.IskontoOran, m.KdvRate }; string[] pid2 = { "sshdisc", "sshkdv" }; float[] py = { y + th, y + th * 3 };
+                for (int i = 0; i < 2; i++)
+                {
+                    var lb = new RectangleF(ic[0], py[i], ic[1] - ic[0], th); var vb = new RectangleF(ic[1], py[i], ic[2] - ic[1], th);
+                    Box(g, lb, Color.FromArgb(0x5A, 0x5A, 0x64)); Txt(g, pl2[i], F(8), Color.White, lb, StringAlignment.Center, StringAlignment.Center, false, 1);
+                    Box(g, vb, inFill); Txt(g, (pv2[i] * 100).ToString("0.##", U.TR) + " %", F(8), Color.Black, vb, StringAlignment.Center, StringAlignment.Center, false, 1);
+                    res.Hits.Add(new Hit { R = vb, Id = pid2[i], Text = (pv2[i] * 100).ToString("0.##", U.TR) });
+                }
+            }
             y += th * 5; res.Breaks.Add(y);
 
             y = DrawNoteFooter(g, m, res, cx, y, grey, true);
