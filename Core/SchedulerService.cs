@@ -13,10 +13,18 @@ namespace TeklifApp.Core
     /// </summary>
     public static class SchedulerService
     {
-        const string Folder = "TeklifApp";
+        static string Folder => "TeklifApp\\" + App.Form;      // her formun görevleri ayrı klasörde
 
         public static readonly string[] Units = { "Dakika", "Saat", "Gün", "Hafta", "Ay" };
-        public static readonly string[] Jobs = { "Tumu", "Maliyet", "Maliyetler", "Calisma", "Urunler", "Kurlar" };
+        public static string[] Jobs
+        {
+            get
+            {
+                if (App.IsKurumsal) return new[] { "Tumu", "Maliyet", "Maliyetler", "Calisma", "Urunler", "Kurlar" };
+                if (App.IsOnline) return new[] { "Tumu", "Maliyet", "Urunler", "Kurlar" };
+                return new[] { "Tumu", "Urunler", "Kurlar" };
+            }
+        }
 
         static string ExePath()
         {
@@ -58,7 +66,7 @@ namespace TeklifApp.Core
             foreach (var line in q.Split('\n'))
             {
                 string l = line.Trim();
-                if (l.StartsWith("\"\\" + Folder + "\\"))
+                if (l.StartsWith("\"\\" + Folder + "\\") || (App.IsKurumsal && IsLegacy(l)))
                 {
                     string name = l.Split(',')[0].Trim('"');
                     int c2; Run("/Delete /TN \"" + name + "\" /F", out c2);
@@ -87,6 +95,15 @@ namespace TeklifApp.Core
             }
             sb.Insert(0, ok + " görev Windows Görev Zamanlayıcı'ya kaydedildi.\n");
             return sb.ToString().Trim();
+        }
+
+        /// <summary>Eski sürümlerin (v1.0/1.1) alt klasörsüz kaydettiği görevler: \TeklifApp\id</summary>
+        static bool IsLegacy(string line)
+        {
+            const string pre = "\"\\TeklifApp\\";
+            if (!line.StartsWith(pre)) return false;
+            string rest = line.Substring(pre.Length).Split(',')[0].Trim('"');
+            return rest.Length > 0 && rest.IndexOf('\\') < 0;
         }
 
         static string ValidTime(string s)
