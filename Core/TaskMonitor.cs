@@ -23,7 +23,7 @@ namespace TeklifApp.Core
     /// </summary>
     public static class TaskMonitor
     {
-        static string FileP => Path.Combine(Paths.Root, "taskstatus.json");
+        static string FileP => Path.Combine(Paths.Dir, "taskstatus.json");
 
         public static Dictionary<string, TaskStatus> Load()
         {
