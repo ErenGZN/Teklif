@@ -40,33 +40,54 @@ namespace TeklifApp.UI
     public class SourceConfigEditor : UserControl
     {
         readonly string name;
-        TextBox txtUrl, txtSheet;
+        ComboBox cmbFormat;
+        TextBox txtUrl, txtSheet, txtRecord, txtHeaders;
+        Label lblSheet, lblRecord, lblHead, lblStart, lblHint;
         NumericUpDown numHead, numStart;
         DataGridView grid;
+        Button btnSave, btnPrev, btnSample;
+        readonly List<string> letters = new List<string>(), paths = new List<string>();
+        string curFormat = "excel";
+        static readonly string[] Formats = { "excel", "xml", "json", "csv" };
+        static readonly string[] FormatNames = { "Excel (.xlsx)", "XML", "JSON", "CSV" };
 
         public SourceConfigEditor(string name)
         {
             this.name = name;
             Dock = DockStyle.Fill;
             var cfg = App.Settings.Src(name);
+            curFormat = Array.IndexOf(Formats, (cfg.Format ?? "excel").ToLowerInvariant()) >= 0 ? cfg.Format.ToLowerInvariant() : "excel";
+            foreach (var c in cfg.Columns) { letters.Add(c.Letter ?? ""); paths.Add(c.Path ?? ""); }
 
-            var top = new Panel { Dock = DockStyle.Top, Height = 150 };
-            top.Controls.Add(new Label { Text = "Excel bağlantısı (link veya dosya yolu)", AutoSize = true, Location = new Point(8, 8), Font = Theme.UIBold });
-            txtUrl = new TextBox { Location = new Point(8, 30), Width = 760, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Text = cfg.Url };
+            var top = new Panel { Dock = DockStyle.Top, Height = 262 };
+            top.Controls.Add(new Label { Text = "Veri biçimi", AutoSize = true, Location = new Point(8, 8), Font = Theme.UIBold });
+            cmbFormat = new ComboBox { Location = new Point(8, 30), Width = 150, DropDownStyle = ComboBoxStyle.DropDownList };
+            cmbFormat.Items.AddRange(FormatNames); cmbFormat.SelectedIndex = Array.IndexOf(Formats, curFormat);
+            top.Controls.Add(cmbFormat);
+            top.Controls.Add(new Label { Text = "Bağlantı (link veya dosya yolu)", AutoSize = true, Location = new Point(176, 8), Font = Theme.UIBold });
+            txtUrl = new TextBox { Location = new Point(176, 30), Width = 590, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Text = cfg.Url };
             top.Controls.Add(txtUrl);
-            top.Controls.Add(new Label { Text = "Sayfa (sekme) adı — boşsa ilk sayfa", AutoSize = true, Location = new Point(8, 64), Font = Theme.UIBold });
-            txtSheet = new TextBox { Location = new Point(8, 86), Width = 240, Text = cfg.Sheet };
-            top.Controls.Add(txtSheet);
-            top.Controls.Add(new Label { Text = "Başlık satırı", AutoSize = true, Location = new Point(270, 64), Font = Theme.UIBold });
-            numHead = new NumericUpDown { Location = new Point(270, 86), Width = 80, Minimum = 1, Maximum = 1000, Value = Math.Max(1, cfg.HeaderRow) };
-            top.Controls.Add(numHead);
-            top.Controls.Add(new Label { Text = "Veri başlangıç satırı", AutoSize = true, Location = new Point(370, 64), Font = Theme.UIBold });
-            numStart = new NumericUpDown { Location = new Point(370, 86), Width = 80, Minimum = 1, Maximum = 1000, Value = Math.Max(1, cfg.DataStartRow) };
-            top.Controls.Add(numStart);
-            var save = Theme.MakeButton("💾 Kaydet", (s, e) => Save());
-            save.Location = new Point(480, 82);
-            top.Controls.Add(save);
-            top.Controls.Add(new Label { Text = "Aşağıda: verinin kaynaktaki sütun harfi ve uygulamada görünecek başlık. Örn. Ürün kodu → A, Malzeme → AB, İşçilik → AC", AutoSize = true, Location = new Point(8, 122), Tag = "sub" });
+
+            lblSheet = new Label { Text = "Sayfa (sekme) adı — boşsa ilk sayfa", AutoSize = true, Location = new Point(8, 66), Font = Theme.UIBold };
+            txtSheet = new TextBox { Location = new Point(8, 88), Width = 250, Text = cfg.Sheet };
+            lblRecord = new Label { Text = "Kayıt yolu (kayıtları bulan yol)", AutoSize = true, Location = new Point(8, 66), Font = Theme.UIBold };
+            txtRecord = new TextBox { Location = new Point(8, 88), Width = 380, Text = cfg.RecordPath };
+            lblHead = new Label { Text = "Başlık satırı", AutoSize = true, Location = new Point(420, 66), Font = Theme.UIBold };
+            numHead = new NumericUpDown { Location = new Point(420, 88), Width = 80, Minimum = 1, Maximum = 1000, Value = Math.Max(1, cfg.HeaderRow) };
+            lblStart = new Label { Text = "Veri başlangıç satırı", AutoSize = true, Location = new Point(520, 66), Font = Theme.UIBold };
+            numStart = new NumericUpDown { Location = new Point(520, 88), Width = 80, Minimum = 1, Maximum = 1000, Value = Math.Max(1, cfg.DataStartRow) };
+            top.Controls.AddRange(new Control[] { lblSheet, txtSheet, lblRecord, txtRecord, lblHead, numHead, lblStart, numStart });
+
+            top.Controls.Add(new Label { Text = "HTTP başlıkları (isteğe bağlı; her satırda \"Başlık: değer\", örn. Authorization: Bearer ...)", AutoSize = true, Location = new Point(8, 124), Font = Theme.UIBold });
+            txtHeaders = new TextBox { Location = new Point(8, 146), Width = 758, Height = 44, Multiline = true, ScrollBars = ScrollBars.Vertical, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Text = (cfg.Headers ?? "").Replace("\r\n", "\n").Replace("\n", "\r\n") };
+            top.Controls.Add(txtHeaders);
+
+            btnSave = Theme.MakeButton("💾 Kaydet", (s, e) => Save()); btnSave.Location = new Point(8, 198);
+            btnPrev = Theme.MakeButton("🔍 Önizle (ilk kayıtlar)", async (s, e) => await Preview(), true); btnPrev.Location = new Point(120, 198);
+            btnSample = Theme.MakeButton("📄 Örnek kayıt / yapı", async (s, e) => await Sample(), true); btnSample.Location = new Point(320, 198);
+            top.Controls.AddRange(new Control[] { btnSave, btnPrev, btnSample });
+            lblHint = new Label { AutoSize = false, Location = new Point(8, 236), Size = new Size(760, 24), Tag = "sub", Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            top.Controls.Add(lblHint);
 
             grid = new DataGridView
             {
@@ -74,35 +95,123 @@ namespace TeklifApp.UI
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, ColumnHeadersHeight = 32,
                 ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing, SelectionMode = DataGridViewSelectionMode.CellSelect
             };
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Alan", ReadOnly = true, FillWeight = 25 });
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Başlık", FillWeight = 50 });
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Kaynak Sütun Harfi", FillWeight = 25 });
-            foreach (var c in cfg.Columns) grid.Rows.Add(c.Key, c.Title, c.Letter);
-
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Alan", ReadOnly = true, FillWeight = 22 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Başlık", FillWeight = 38 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Kaynak", FillWeight = 40 });
+            for (int i = 0; i < cfg.Columns.Count; i++) grid.Rows.Add(cfg.Columns[i].Key, cfg.Columns[i].Title, "");
             Controls.Add(grid); Controls.Add(top);
+
+            cmbFormat.SelectedIndexChanged += (s, e) => { CommitGrid(); curFormat = Formats[cmbFormat.SelectedIndex]; ShowGrid(); ApplyFormatUi(); };
+            ShowGrid(); ApplyFormatUi();
             Theme.Apply(this);
+        }
+
+        bool PathMode => curFormat == "xml" || curFormat == "json";
+
+        void ApplyFormatUi()
+        {
+            bool x = PathMode;
+            lblSheet.Visible = txtSheet.Visible = curFormat == "excel";
+            lblRecord.Visible = txtRecord.Visible = x;
+            lblHead.Visible = numHead.Visible = lblStart.Visible = numStart.Visible = !x;
+            grid.Columns[2].HeaderText = curFormat == "xml" ? "Alan yolu (XPath, kayda göre)" : curFormat == "json" ? "Alan yolu (örn. price.list)" : "Kaynak sütun harfi";
+            lblHint.Text = curFormat == "xml" ? "XML: kayıt yolu örn. //Product — alan örn. Code, @id, Prices/Price[@type='list']. Ad alanı önekleri '_' ile yazılır (g:price → g_price)."
+                : curFormat == "json" ? "JSON: kayıt yolu örn. data.products (boşsa kök dizi) — alan örn. code, price.list, tags[0]."
+                : curFormat == "csv" ? "CSV: ayraç (; , sekme) ve Türkçe karakter kodlaması otomatik algılanır. Sütunlar Excel gibi harfle belirtilir."
+                : "Excel: her alan için kaynak dosyadaki sütun harfi (örn. A, AB). Örn. Ürün kodu → A, Malzeme → AB, İşçilik → AC.";
+        }
+
+        /// <summary>Tablodaki değerleri geçerli moda göre (harf / yol) listeye yazar.</summary>
+        void CommitGrid()
+        {
+            for (int i = 0; i < grid.Rows.Count && i < letters.Count; i++)
+            {
+                string v = Convert.ToString(grid.Rows[i].Cells[2].Value ?? "").Trim();
+                if (PathMode) paths[i] = v; else letters[i] = v.ToUpperInvariant();
+            }
+        }
+
+        void ShowGrid()
+        {
+            for (int i = 0; i < grid.Rows.Count && i < letters.Count; i++) grid.Rows[i].Cells[2].Value = PathMode ? paths[i] : letters[i];
+        }
+
+        SourceConfig Build()
+        {
+            CommitGrid();
+            var src = App.Settings.Src(name);
+            var c = new SourceConfig
+            {
+                Name = src.Name, Url = txtUrl.Text.Trim(), Sheet = txtSheet.Text.Trim(), Format = curFormat, RecordPath = txtRecord.Text.Trim(),
+                Headers = txtHeaders.Text.Replace("\r\n", "\n"), HeaderRow = (int)numHead.Value, DataStartRow = (int)numStart.Value
+            };
+            for (int i = 0; i < src.Columns.Count; i++)
+                c.Columns.Add(new ColMap { Key = src.Columns[i].Key, Title = Convert.ToString(grid.Rows[i].Cells[1].Value ?? ""), Letter = letters[i], Path = paths[i] });
+            return c;
         }
 
         void Save()
         {
+            var nc = Build();
+            if (!PathMode)
+                for (int i = 0; i < nc.Columns.Count; i++)
+                    if (U.Col(nc.Columns[i].Letter) < 0) { MessageBox.Show("Geçersiz sütun harfi: '" + nc.Columns[i].Letter + "' (" + nc.Columns[i].Key + ")", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
             var cfg = App.Settings.Src(name);
-            for (int i = 0; i < grid.Rows.Count; i++)
-            {
-                string letter = Convert.ToString(grid.Rows[i].Cells[2].Value ?? "").Trim().ToUpperInvariant();
-                if (U.Col(letter) < 0) { MessageBox.Show("Geçersiz sütun harfi: '" + letter + "' (satır " + (i + 1) + ")", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
-            }
-            cfg.Url = txtUrl.Text.Trim(); cfg.Sheet = txtSheet.Text.Trim();
-            cfg.HeaderRow = (int)numHead.Value; cfg.DataStartRow = (int)numStart.Value;
-            for (int i = 0; i < grid.Rows.Count && i < cfg.Columns.Count; i++)
-            {
-                cfg.Columns[i].Title = Convert.ToString(grid.Rows[i].Cells[1].Value ?? "");
-                cfg.Columns[i].Letter = Convert.ToString(grid.Rows[i].Cells[2].Value ?? "").Trim().ToUpperInvariant();
-            }
-            // Kaynak ayarı değiştiği için bir sonraki güncellemede veri mutlaka yeniden okunsun
-            Store.Hashes.Remove(name);
+            cfg.Url = nc.Url; cfg.Sheet = nc.Sheet; cfg.Format = nc.Format; cfg.RecordPath = nc.RecordPath; cfg.Headers = nc.Headers;
+            cfg.HeaderRow = nc.HeaderRow; cfg.DataStartRow = nc.DataStartRow;
+            for (int i = 0; i < cfg.Columns.Count; i++) { cfg.Columns[i].Title = nc.Columns[i].Title; cfg.Columns[i].Letter = nc.Columns[i].Letter; cfg.Columns[i].Path = nc.Columns[i].Path; }
+            Store.Hashes.Remove(name);      // bir sonraki güncellemede veri mutlaka yeniden okunur
             App.SaveSettings();
             App.Raise("settings");
             MessageBox.Show("Ayarlar kaydedildi. Değişiklik, sonraki \"Veri Güncelle\" / görev çalışmasında uygulanır.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        async System.Threading.Tasks.Task Preview()
+        {
+            btnPrev.Enabled = false;
+            try
+            {
+                var nc = Build();
+                var rows = await System.Threading.Tasks.Task.Run(() => SyncService.PreviewAsync(nc));
+                using (var d = new GridDialog("Önizleme — ilk " + rows.Count + " kayıt (alan eşleşmeleriyle)", nc.Columns.Select(c => c.Title).ToArray(), rows)) d.ShowDialog(this);
+            }
+            catch (Exception ex) { MessageBox.Show("Önizleme alınamadı:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            finally { btnPrev.Enabled = true; }
+        }
+
+        async System.Threading.Tasks.Task Sample()
+        {
+            btnSample.Enabled = false;
+            try
+            {
+                var nc = Build();
+                string t = await System.Threading.Tasks.Task.Run(() => SyncService.SampleAsync(nc));
+                using (var d = new TextDialog("Örnek kayıt / kaynak yapısı", t)) d.ShowDialog(this);
+            }
+            catch (Exception ex) { MessageBox.Show("Örnek alınamadı:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            finally { btnSample.Enabled = true; }
+        }
+    }
+
+    public class TextDialog : Form
+    {
+        public TextDialog(string title, string text)
+        {
+            Text = title; Size = new Size(820, 560); StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false;
+            var tb = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Font = new Font("Consolas", 9.5f), Text = text };
+            Controls.Add(tb); Theme.Apply(this); tb.Select(0, 0);
+        }
+    }
+
+    public class GridDialog : Form
+    {
+        public GridDialog(string title, string[] heads, List<string[]> rows)
+        {
+            Text = title; Size = new Size(1000, 560); StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false;
+            var g = new DataGridView { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, ColumnHeadersHeight = 34, ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing };
+            foreach (var h in heads) g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = h, Width = 140 });
+            foreach (var r in rows) g.Rows.Add(r.Cast<object>().ToArray());
+            Controls.Add(g); Theme.Apply(this);
         }
     }
 
@@ -336,6 +445,20 @@ namespace TeklifApp.UI
             });
             apply.Location = new Point(190, y + 6);
             p.Controls.Add(apply);
+
+            // ---- ekran ölçekleme (farklı çözünürlük / DPI'larda tasarımın bozulmaması)
+            int dy = y + 64;
+            p.Controls.Add(new Label { Text = "Ekran ölçekleme (uygulamayı yeniden başlatınca geçerli olur)", Font = Theme.UIBold, AutoSize = true, Location = new Point(8, dy) });
+            var cmbDpi = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 520, Location = new Point(8, dy + 28) };
+            cmbDpi.Items.Add("Sabit — tasarım her bilgisayarda aynı kalır (önerilen)");
+            cmbDpi.Items.Add("Net — yüksek çözünürlüklü ekranlarda keskin yazı (deneysel, kayma olabilir)");
+            cmbDpi.SelectedIndex = App.Global.DpiMode == "Net" ? 1 : 0;
+            cmbDpi.SelectedIndexChanged += (a, e) =>
+            {
+                App.Global.DpiMode = cmbDpi.SelectedIndex == 1 ? "Net" : "Sabit"; App.SaveGlobal();
+                MessageBox.Show("Ekran ölçekleme ayarı kaydedildi. Uygulamayı kapatıp yeniden açın.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            p.Controls.Add(cmbDpi);
             return p;
         }
 
