@@ -42,6 +42,11 @@ namespace TeklifApp.Core
         public string Aciklama { get; set; } = "";
         public double[] Fiyat { get; set; } = new double[4];   // TL liste fiyatları (grup sırasına göre)
         public string Kategori { get; set; } = "";
+        public string Kod2 { get; set; } = "";         // Online: görünen ürün kodu (No); boşsa Kod
+        public string Renk { get; set; } = "";         // Online: renk
+        public double? Mal { get; set; }               // Online/SSH: malzeme maliyeti (TL)
+        public double? Isc { get; set; }               // Online/SSH: işçilik maliyeti (TL)
+        [System.Text.Json.Serialization.JsonIgnore] public string Disp => string.IsNullOrEmpty(Kod2) ? Kod : Kod2;
     }
 
     public class KurRow
@@ -137,7 +142,7 @@ namespace TeklifApp.Core
         public static void BuildIndexes()
         {
             calIdx = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            var cfg = App.Settings.Src("Calisma");
+            var cfg = App.Settings.Sources.ContainsKey("Calisma") ? App.Settings.Src("Calisma") : new SourceConfig();
             int ik = cfg.Idx("kod");
             if (ik >= 0)
                 for (int i = 0; i < Calisma.Rows.Count; i++)
@@ -246,10 +251,25 @@ namespace TeklifApp.Core
         }
 
         /// <summary>Bir tablo güncellendikten sonra bağımlı tabloları yeniden hesaplar.</summary>
+        /// <summary>Online form: Ürünler'deki Varyant No ile Maliyet sekmesinden malzeme ve işçilik bulunur (L, M).</summary>
+        public static void RebuildOnline()
+        {
+            var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < Maliyet.Kod.Count; i++) if (!map.ContainsKey(Maliyet.Kod[i])) map[Maliyet.Kod[i]] = i;
+            foreach (var u in Urunler)
+            {
+                int idx;
+                if (map.TryGetValue(u.Kod, out idx)) { u.Mal = Maliyet.Mal[idx]; u.Isc = Maliyet.Isc[idx]; }
+                else { u.Mal = null; u.Isc = null; }
+            }
+        }
+
         public static void RebuildFrom(string table)
         {
             lock (Lock)
             {
+                if (App.IsOnline) { if (table == "Maliyet" || table == "Urunler") { RebuildOnline(); BuildIndexes(); } return; }
+                if (App.IsSsh) { BuildIndexes(); return; }
                 if (table == "Maliyet") { RebuildMaliyetler(); RebuildCalisma(); RebuildKategori(); }
                 else if (table == "Maliyetler") { RebuildMaliyetler(); RebuildCalisma(); RebuildKategori(); }
                 else if (table == "Calisma") { RebuildCalisma(); }
