@@ -29,7 +29,7 @@ namespace TeklifApp.UI
         public MainForm()
         {
             App.CaptureUi();
-            Text = App.Settings.AppName;
+            Text = App.FormTitle(App.Form);
             Size = new Size(1440, 880);
             MinimumSize = new Size(1000, 620);
             StartPosition = FormStartPosition.CenterScreen;
@@ -38,10 +38,12 @@ namespace TeklifApp.UI
 
             // ------- üst bar: marka + hap sekmeler + sağ düğmeler -------
             top = new Panel { Dock = DockStyle.Top, Height = 60, Tag = "panel" };
-            var brand = new Panel { Dock = DockStyle.Left, Width = 190, Tag = "panel" };
+            var brand = new Panel { Dock = DockStyle.Left, Width = 290, Tag = "panel", Cursor = Cursors.Hand };
             picLogo = new PictureBox { Size = new Size(34, 34), Location = new Point(14, 13), SizeMode = PictureBoxSizeMode.Zoom, Tag = "keep" };
-            lblBrand = new Label { AutoSize = false, Location = new Point(54, 8), Size = new Size(132, 44), TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 11f), Tag = "keep" };
+            lblBrand = new Label { AutoSize = false, Location = new Point(54, 8), Size = new Size(232, 44), TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 10f), Tag = "keep" };
             brand.Controls.Add(picLogo); brand.Controls.Add(lblBrand);
+            EventHandler openMenu = (s0, e0) => ShowFormMenu(brand);
+            brand.Click += openMenu; lblBrand.Click += openMenu; picLogo.Click += openMenu;
             menu = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(4, 11, 0, 0), Tag = "panel" };
             var right = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, Padding = new Padding(0, 12, 12, 0), Tag = "panel" };
             btnAll = Theme.MakeButton("⟳  Tümünü Güncelle", async (s, e) => await UpdateAll());
@@ -58,28 +60,9 @@ namespace TeklifApp.UI
             content = new Panel { Dock = DockStyle.Fill };
             Controls.Add(content); Controls.Add(lblStatus); Controls.Add(top);
 
-            // ------- sekmeler -------
-            tabs.Add(new Tab { Key = "Teklif", Title = "📄 Teklif", Make = () => new OfferView() });
-            tabs.Add(new Tab { Key = "Teklif2", Title = "📊 Teklif 2", Make = () => new Offer2View() });
-            tabs.Add(new Tab { Key = "Tekliflerim", Title = "🗂 Tekliflerim", Make = () => new SavedOffersView() });
-            tabs.Add(new Tab { Key = "Urunler", Title = "🛒 Ürünler", Make = () => new ProductsView() });
-            tabs.Add(new Tab { Key = "Kurlar", Title = "💱 Kurlar", Make = () => new KurlarView() });
-            tabs.Add(new Tab { Key = "Bilgi", Title = "📘 Bilgi", Make = () => new InfoView() });
-            tabs.Add(new Tab { Key = "Calisma", Title = "Çalışma Dosyası", Make = () => new DataTableView("Calisma"), Hidden = true });
-            tabs.Add(new Tab { Key = "Maliyetler", Title = "Maliyetler", Make = () => new DataTableView("Maliyetler"), Hidden = true });
-            tabs.Add(new Tab { Key = "Maliyet", Title = "Maliyet", Make = () => new DataTableView("Maliyet"), Hidden = true });
-            tabs.Add(new Tab { Key = "Ayarlar", Title = "⚙ Ayarlar", Make = () => new SettingsView() });
+            BuildTabs();
 
-            foreach (var t in tabs)
-            {
-                var tt = t;
-                t.Btn = new TabButton { Text = t.Title, Margin = new Padding(0, 0, 4, 0), Visible = !t.Hidden };
-                t.Btn.FitWidth();
-                t.Btn.Click += (s, e) => Open(tt);
-                menu.Controls.Add(t.Btn);
-            }
-
-            App.Changed += why => { if (why == "settings") { Text = App.Settings.AppName; ApplyBrand(); ApplyTheme(); } else if (why == "theme") ApplyTheme(); };
+            App.Changed += why => { if (why == "settings") { Text = App.FormTitle(App.Form); ApplyBrand(); ApplyTheme(); } else if (why == "theme") ApplyTheme(); else if (why == "form") OnFormChanged(); };
             ApplyBrand();
             ApplyTheme();
             Open(tabs[0]);
@@ -101,6 +84,64 @@ namespace TeklifApp.UI
             };
         }
 
+        // ------------------------------------------------------------ form (Kurumsal / Online / SSH)
+        void BuildTabs()
+        {
+            foreach (var t in tabs) { t.View?.Dispose(); t.View = null; }
+            tabs.Clear(); menu.Controls.Clear(); current = null;
+            tabs.Add(new Tab { Key = "Teklif", Title = "📄 Teklif", Make = () => new OfferView() });
+            if (App.IsKurumsal) tabs.Add(new Tab { Key = "Teklif2", Title = "📊 Teklif 2", Make = () => new Offer2View() });
+            tabs.Add(new Tab { Key = "Tekliflerim", Title = "🗂 Tekliflerim", Make = () => new SavedOffersView() });
+            tabs.Add(new Tab { Key = "Urunler", Title = "🛒 Ürünler", Make = () => App.IsKurumsal ? (Control)new ProductsView() : new ProductsView2() });
+            tabs.Add(new Tab { Key = "Kurlar", Title = "💱 Kurlar", Make = () => new KurlarView() });
+            tabs.Add(new Tab { Key = "Bilgi", Title = "📘 Bilgi", Make = () => new InfoView() });
+            if (App.IsKurumsal)
+            {
+                tabs.Add(new Tab { Key = "Calisma", Title = "Çalışma Dosyası", Make = () => new DataTableView("Calisma"), Hidden = true });
+                tabs.Add(new Tab { Key = "Maliyetler", Title = "Maliyetler", Make = () => new DataTableView("Maliyetler"), Hidden = true });
+            }
+            if (!App.IsSsh) tabs.Add(new Tab { Key = "Maliyet", Title = "Maliyet", Make = () => new DataTableView("Maliyet"), Hidden = true });
+            tabs.Add(new Tab { Key = "Ayarlar", Title = "⚙ Ayarlar", Make = () => new SettingsView() });
+            foreach (var t in tabs)
+            {
+                var tt = t;
+                t.Btn = new TabButton { Text = t.Title, Margin = new Padding(0, 0, 4, 0), Visible = !t.Hidden || App.Unlocked };
+                t.Btn.FitWidth();
+                t.Btn.Click += (s, e) => Open(tt);
+                menu.Controls.Add(t.Btn);
+            }
+        }
+
+        void ShowFormMenu(Control anchor)
+        {
+            var cm = new ContextMenuStrip { Font = new Font("Segoe UI", 10f) };
+            foreach (var f in App.Forms)
+            {
+                string form = f;
+                var it = new ToolStripMenuItem(App.FormTitle(form)) { Checked = form == App.Form };
+                it.Click += (s, e) => { if (form != App.Form) App.SwitchForm(form); };
+                cm.Items.Add(it);
+            }
+            cm.Show(anchor, new Point(0, anchor.Height));
+        }
+
+        /// <summary>Form değişti: sekmeler, başlık ve tema yeniden kurulur; son seçilen form bir sonraki açılışta hatırlanır.</summary>
+        void OnFormChanged()
+        {
+            Text = App.FormTitle(App.Form);
+            BuildTabs();
+            lastStamp = ReadStamp();
+            ApplyBrand(); ApplyTheme();
+            btnLock.Visible = App.Unlocked;
+            Open(tabs[0]);
+            if (App.Settings.TasksDirty)
+            {
+                App.Settings.TasksDirty = false; App.SaveSettings();
+                try { SchedulerService.Apply(App.Settings.Tasks); } catch { }
+            }
+            lblStatus.Text = Store.Urunler.Count == 0 ? "  Bu form için henüz veri yok: Ayarlar'dan bağlantıları girip \"Tümünü Güncelle\" butonuna basın." : "";
+        }
+
         void LoadIcon()
         {
             try
@@ -117,7 +158,7 @@ namespace TeklifApp.UI
 
         void ApplyBrand()
         {
-            lblBrand.Text = App.Settings.AppName;
+            lblBrand.Text = App.FormTitle(App.Form) + "  ▾";
             try
             {
                 string p = Paths.Res(App.Settings.AppIcon);
