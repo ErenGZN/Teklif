@@ -120,6 +120,8 @@ namespace TeklifApp.Core
     {
         public string ActiveForm { get; set; } = "Kurumsal";
         public string AppName { get; set; } = "";
+        /// <summary>Sabit: Windows ekranı ölçeklendirir, tasarım hiçbir ekranda kaymaz (varsayılan). Net: yüksek DPI'da keskin (deneysel).</summary>
+        public string DpiMode { get; set; } = "Sabit";
     }
 
     /// <summary>Uygulama genel durumu + değişiklik bildirimleri + aktif form (Kurumsal / Online / SSH).</summary>
