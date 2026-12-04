@@ -75,6 +75,10 @@ namespace TeklifApp.UI
                 "Hesaplamalar sadece veri güncellenince yapılır ve hazır tutulur; bu yüzden uygulamayı kullanırken bekleme olmaz. Excel'de değişiklik yoksa \"değişiklik yok\" denir ve hiçbir şey yeniden yazılmaz.",
                 "Gizli sekmeler (Maliyet, Maliyetler, Çalışma Dosyası) Ayarlar şifresi girilince görünür.");
 
+            Card("🔌", "Veri kaynakları: Excel, XML, JSON, CSV", Color.FromArgb(31, 111, 139),
+                "Ayarlar > Veri Kaynakları'nda her kaynak için biçim seçilir. Excel/CSV: sütun harfi. XML: kayıt yolu + her alan için XPath (örn. Code, @id, Prices/Price[@type='list']). JSON: kayıt yolu + alan yolu (örn. data.products, price.list).",
+                "🔍 Önizle ilk kayıtları alan eşleşmeleriyle gösterir; 📄 Örnek kayıt kaynağın ham yapısını gösterir — hangi yolu yazacağınızı buradan görürsünüz. API anahtarı gereken kaynaklar için HTTP başlığı eklenebilir.");
+
             Card("⏰", "Görevler (otomatik güncelleme)", Color.FromArgb(192, 80, 77),
                 "Ayarlar > Görevler: hangi verinin hangi aralıkta (dakika, saat, gün, hafta, ay) güncelleneceğini seçin ve \"Uygula\"ya basın.",
                 "Görevler Windows Görev Zamanlayıcı'ya kaydedilir; uygulama kapalı olsa bile arka planda çalışır (bilgisayarda oturumunuz açıkken). Sonuçlar Ayarlar > Görevler'deki günlükte görünür.");
@@ -135,6 +139,10 @@ namespace TeklifApp.UI
                     "Parça kodu, tanım, malzeme ve işçilik değerleri linkteki Excel'in E-J aralığından gelir (⚙ Sütun Ayarları ile değiştirilir). Kodsuz satırlar kategori başlığı sayılır.",
                     "Ürün ara: kod, tanım ve kategoride arar. Kur seçimi (₺ / $ / €) fiyatları çevirir. ⟳ Veri Güncelle ve 💱 Kur Güncelle düğmeleri diğer formlarla aynıdır.");
             }
+            Card("🔌", "Veri kaynakları: Excel, XML, JSON, CSV", Color.FromArgb(31, 111, 139),
+                "Ayarlar > Veri Kaynakları'nda her kaynak için biçim seçilir. Excel/CSV: sütun harfi. XML: kayıt yolu + her alan için XPath (örn. Code, @id, Prices/Price[@type='list']). JSON: kayıt yolu + alan yolu (örn. data.products, price.list).",
+                "🔍 Önizle ilk kayıtları alan eşleşmeleriyle gösterir; 📄 Örnek kayıt kaynağın ham yapısını gösterir — hangi yolu yazacağınızı buradan görürsünüz. API anahtarı gereken kaynaklar için HTTP başlığı eklenebilir.");
+
             Card("🗂", "Tekliflerim ve Kurlar", Color.FromArgb(128, 100, 162),
                 "Tekliflerim: kaydedilen teklifler, kayıt anındaki fiyat ve maliyetleriyle listelenir; tıklayınca Teklif görünümüyle açılır. Düzenle / Sil / PDF / Excel işlemleri buradadır. Her formun teklifleri ayrı tutulur.",
                 "Kurlar: Tarih, USD, EUR, GBP. Link güncellemesi + her gün için TCMB kuru otomatik eklenir. Kurlar sekmesi tüm formlarda aynı çalışır.");
