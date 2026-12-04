@@ -17,7 +17,7 @@ namespace TeklifApp.UI
             Controls.Add(flow);
             Build();
             Resize += (s, e) => ResizeCards();
-            App.Changed += why => { if (why == "theme" && !IsDisposed) { flow.Controls.Clear(); Build(); } };
+            App.Changed += why => { if ((why == "theme" || why == "form") && !IsDisposed) { flow.Controls.Clear(); Build(); } };
         }
 
         void ResizeCards()
@@ -32,6 +32,8 @@ namespace TeklifApp.UI
             flow.SuspendLayout();
             flow.Controls.Add(new Label { Text = "📘  Kullanım Kılavuzu", Font = new Font("Segoe UI Semibold", 20f), AutoSize = true, ForeColor = p.Text, Margin = new Padding(0, 0, 0, 4) });
             flow.Controls.Add(new Label { Text = "Uygulamanın tamamı, hangi buton ne işe yarar ve seçimleriniz verileri nereye taşır — tek sayfada.  Sürüm " + AppInfo.Version, Font = Theme.UI, AutoSize = true, ForeColor = p.Sub, Margin = new Padding(0, 0, 0, 14) });
+
+            if (!App.IsKurumsal) { BuildOther(); ResizeCards(); flow.ResumeLayout(); return; }
 
             Card("🚀", "Hızlı Başlangıç — Teklif nasıl hazırlanır?", Color.FromArgb(31, 111, 139),
                 "1.  Ürünler sekmesinde istediğiniz ürünlerin başındaki ☑ kutusunu işaretleyin.",
@@ -88,6 +90,60 @@ namespace TeklifApp.UI
                 "⬆ Sürüm Güncelle: yeni sürüm yayınlanmışsa bilgisayardaki eski sürümü siler, yenisini kurar ve uygulamayı yeniden başlatır. Verileriniz ve ayarlarınız korunur.");
             ResizeCards();
             flow.ResumeLayout();
+        }
+
+        /// <summary>Online Satış Formu ve SSH formu için kullanım kılavuzu (yalnızca o formda bulunan sekmeler anlatılır).</summary>
+        void BuildOther()
+        {
+            bool ssh = App.IsSsh;
+            string ad = App.FormTitle(App.Form);
+            flow.Controls.Add(new Label { Text = "ℹ  Bu form: " + ad, Font = new Font("Segoe UI Semibold", 12f), AutoSize = true, ForeColor = Theme.P.Accent, Margin = new Padding(0, 0, 0, 12) });
+            if (!ssh)
+            {
+                Card("🚀", "Hızlı Başlangıç — Online teklif nasıl hazırlanır?", Color.FromArgb(31, 111, 139),
+                    "1.  Ürünler sekmesinde istediğiniz ürünlerin ☑ kutusunu işaretleyin (aynı ürünün farklı renk/varyantları ayrı satırlardır).",
+                    "2.  Teklif sekmesine geçin: seçilen ürünler görseli, kodu, açıklaması ve rengiyle gelir. Firma adı, yetkili kişi, e-mail ve satış yöneticisini hücrelere tıklayarak yazın.",
+                    "3.  Miktarı ve (sağdaki dahili alandan) iskonto oranını girin. Fiyatlar KDV hariç liste fiyatından, KDV ve KDV dahil toplam olarak hesaplanır.",
+                    "4.  📄 PDF / 📊 Excel / 🖼 Görseller / 📥 Dökümanlar / 💾 Teklifi Kaydet butonlarını kullanın.");
+                Card("🛒", "Ürünler sekmesi", Color.FromArgb(79, 129, 189),
+                    "Sütunlar linkteki Excel'in A-H aralığından gelir (Kategori, No, Varyant No, Varyant 2-3, Online Açıklama, Renk, Online Satış Fiyatı). Hangi sütunun nereden geleceği ⚙ Sütun Ayarları ile belirlenir.",
+                    "Malzeme ve İşçilik: Varyant No, Maliyet sekmesinde aranır; karşılığındaki malzeme ve işçilik değerleri gelir. Nihai Maliyet = (Malzeme + İşçilik) + Faaliyet % + Nakliye %. Kar = Teklif fiyatı ÷ Nihai maliyet − 1.",
+                    "Teklif (KDV hariç, iskontolu) = Satış fiyatı ÷ 1,1 × (1 − İskonto %). Kur seçimi (₺ / $ / €) tüm fiyat ve maliyetleri o günkü kura çevirir.",
+                    "Ürün ara: kod, ürün adı, açıklama, renk ve kategoride arar. Sadece seçilenler, Sonraki seçili, Seçimleri temizle, ⟳ Veri Güncelle ve 💱 Kur Güncelle düğmeleri diğer formlarla aynıdır.");
+                Card("📄", "Teklif sekmesi", Color.FromArgb(155, 187, 89),
+                    "Birim Liste Fiyatı = Satış fiyatı ÷ 1,1;  İskontolu = Liste × (1 − iskonto);  KDV = İskontolu × KDV oranı;  Birim KDV Dahil = İskontolu + KDV;  Genel Toplam = KDV dahil birim × miktar.",
+                    "Alttaki Ara Toplam KDV hariçtir; KDV ve Toplam (KDV dahil) ayrı satırlarda yazar. Sağdaki koyu alan dahilidir (PDF'e girmez): Malzeme, İşçilik, Nihai Maliyet, Kar ve altlarında toplamlar.",
+                    "Çizgileri kaldır, Alt Görseller, Temizle, Dökümanları İndir ve Görselleri Kaydet işlevleri tüm formlarda aynıdır.");
+                Card("🔄", "Veri akışı", Color.FromArgb(31, 111, 139),
+                    "Maliyet (Ürün kodu A, Malzeme AB, İşçilik AC)  ⟶  Ürünler sekmesindeki Malzeme ve İşçilik sütunları (Varyant No eşleşmesiyle)",
+                    "Linkteki fiyat listesi  ⟶  Ürünler.   Kurlar  ⟶  ₺ / $ / € dönüşümü.   Hesaplamalar sadece veri güncellenince yapılır, ekran her zaman hazırdır.",
+                    "Gizli Maliyet sekmesi Ayarlar şifresi girilince görünür. Bu formda Teklif 2, Çalışma Dosyası ve Maliyetler sekmeleri yoktur.");
+            }
+            else
+            {
+                Card("🚀", "Hızlı Başlangıç — Teknik servis teklifi nasıl hazırlanır?", Color.FromArgb(31, 111, 139),
+                    "1.  Ürünler sekmesinde servis için gereken parçaların ☑ kutusunu işaretleyin.",
+                    "2.  Teklif sekmesinde firma adı, yetkili kişi, tel / e-mail ve satış yöneticisini hücrelere tıklayarak yazın; \"Teknik Servis Raporu\" kutusuna rapor metnini girin.",
+                    "3.  Her parça için miktarı girin; birim fiyat otomatik hesaplanır. Sağdaki dahili alandan Yönetim / Nakliye / Montaj oranlarını ve satır başına Bayi İskontosunu değiştirebilirsiniz.",
+                    "4.  Alttaki İskonto ve KDV oranlarını yazın; Tutar → İskonto → Alt Toplam → KDV → Genel Toplam otomatik hesaplanır.");
+                Card("🧮", "Fiyat hesaplama mantığı", Color.FromArgb(247, 150, 70),
+                    "Ham Maliyet = Malzeme + İşçilik (Ürünler sekmesindeki I ve J sütunları).",
+                    "Nihai Maliyet = Ham + Ham × Yönetim % + Ham × Nakliye % + Ham × Montaj %.",
+                    "Kar % = Ham maliyetin düştüğü fiyat aralığına göre belirlenir (Ayarlar > Kabuller: alt sınır, üst sınır, kar oranı — satır ekleyip silebilirsiniz).",
+                    "Birim Fiyat = Nihai Maliyet × (1 + Kar %).  Toplam = Birim fiyat × miktar.  Bayi Alış = Birim fiyat × (1 − Bayi iskontosu);  Net Kar = Bayi alış ÷ Nihai − 1.");
+                Card("🛒", "Ürünler sekmesi", Color.FromArgb(79, 129, 189),
+                    "Parça kodu, tanım, malzeme ve işçilik değerleri linkteki Excel'in E-J aralığından gelir (⚙ Sütun Ayarları ile değiştirilir). Kodsuz satırlar kategori başlığı sayılır.",
+                    "Ürün ara: kod, tanım ve kategoride arar. Kur seçimi (₺ / $ / €) fiyatları çevirir. ⟳ Veri Güncelle ve 💱 Kur Güncelle düğmeleri diğer formlarla aynıdır.");
+            }
+            Card("🗂", "Tekliflerim ve Kurlar", Color.FromArgb(128, 100, 162),
+                "Tekliflerim: kaydedilen teklifler, kayıt anındaki fiyat ve maliyetleriyle listelenir; tıklayınca Teklif görünümüyle açılır. Düzenle / Sil / PDF / Excel işlemleri buradadır. Her formun teklifleri ayrı tutulur.",
+                "Kurlar: Tarih, USD, EUR, GBP. Link güncellemesi + her gün için TCMB kuru otomatik eklenir. Kurlar sekmesi tüm formlarda aynı çalışır.");
+            Card("⏰", "Görevler ve Ayarlar", Color.FromArgb(192, 80, 77),
+                "Ayarlar şifre ile açılır; şifre girilince gizli sekmeler ve Sütun Ayarları butonları görünür. Bu forma ait veri bağlantıları, görsel/döküman linkleri, metinler, kişiler ve görevler Ayarlar'da düzenlenir.",
+                "Görevler (Ayarlar > Görevler) bu forma özeldir ve uygulama kapalıyken de Windows Görev Zamanlayıcı ile çalışır. Görev Ofisleri sayfası görevleri animasyonla izler.");
+            Card("🔀", "Form seçimi, tema ve sürüm", Color.FromArgb(45, 52, 64),
+                "Sol üstteki uygulama adına tıklayarak Kurumsal Satış Formu / Online Satış Formu / SSH Formu arasında geçiş yapın. Uygulama en son kullandığınız formla açılır; her formun verileri, ayarları ve teklifleri ayrıdır.",
+                "🌙 / ☀ düğmesi seçili tema ile koyu mod arasında geçer. ⬆ Sürüm butonu yeni sürüm varsa kurar.");
         }
 
         void Card(string icon, string title, Color accent, params string[] lines)
