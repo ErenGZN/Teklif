@@ -16,6 +16,8 @@ namespace TeklifApp.UI
     public class OfferView : UserControl
     {
         SheetCanvas canvas;
+        /// <summary>Kurumsal formda "Proje Adı", Online ve SSH formlarında "Firma Adı" zorunludur.</summary>
+        static string NameLabel => App.IsKurumsal ? "Proje Adı" : "Firma Adı";
         Label lblInfo;
         CheckBox chkNoLines;
         bool syncing;
@@ -116,7 +118,7 @@ namespace TeklifApp.UI
         {
             var m = SheetModel.FromLive();
             if (m.Lines.Count == 0) { MessageBox.Show("Kaydedilecek ürün yok. Önce Ürünler sekmesinden ürün seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-            if (string.IsNullOrWhiteSpace(m.ProjeAdi)) { MessageBox.Show("Lütfen önce Proje Adı girin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (string.IsNullOrWhiteSpace(m.ProjeAdi)) { MessageBox.Show("Lütfen önce " + NameLabel + " girin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             string id = null;
             if (App.Offer.EditingId != null && Archive.Items.Any(x => x.Id == App.Offer.EditingId))
             {
@@ -134,7 +136,7 @@ namespace TeklifApp.UI
         async System.Threading.Tasks.Task Do(Func<string> job, string what)
         {
             var m = SheetModel.FromLive();
-            if (string.IsNullOrWhiteSpace(m.ProjeAdi)) { MessageBox.Show("Proje Adı boş. Dosya adı oluşturulamadı!", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (string.IsNullOrWhiteSpace(m.ProjeAdi)) { MessageBox.Show(NameLabel + " boş. Dosya adı oluşturulamadı!", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             try
             {
                 Cursor = Cursors.WaitCursor;
@@ -175,7 +177,7 @@ namespace TeklifApp.UI
                 string r = await OfferExport.Docs(m);
                 Cursor = Cursors.Default;
                 var parts = r.Split('|');
-                MessageBox.Show(parts[1] + " döküman masaüstündeki klasöre kaydedildi" + (parts[2] != "0" ? "\n(" + parts[2] + " ürünün dökümanı bulunamadı)" : "") + ":\n" + parts[0], "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(parts[1] + " benzersiz döküman (" + parts[3] + " ürün için) masaüstündeki klasöre kaydedildi" + (parts[2] != "0" ? "\n(" + parts[2] + " dökümanı bulunamadı)" : "") + ":\n" + parts[0], "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 if (parts[1] != "0") System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(parts[0]) { UseShellExecute = true });
             }
             catch (Exception ex) { Cursor = Cursors.Default; MessageBox.Show(ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
