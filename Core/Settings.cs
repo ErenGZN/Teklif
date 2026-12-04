@@ -23,7 +23,7 @@ namespace TeklifApp.Core
 
         static string Compute()
         {
-            System.Version best = new System.Version(1, 2, 1);
+            System.Version best = new System.Version(1, 3, 0);
             try
             {
                 var a = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version;
@@ -95,7 +95,8 @@ namespace TeklifApp.Core
     {
         public string Key { get; set; } = "";
         public string Title { get; set; } = "";
-        public string Letter { get; set; } = "";
+        public string Letter { get; set; } = "";     // Excel / CSV: sütun harfi
+        public string Path { get; set; } = "";       // XML: XPath (kayda göre göreli), JSON: alan yolu (örn. price.list)
         public ColMap() { }
         public ColMap(string key, string title, string letter) { Key = key; Title = title; Letter = letter; }
     }
@@ -105,6 +106,9 @@ namespace TeklifApp.Core
         public string Name { get; set; } = "";
         public string Url { get; set; } = "";
         public string Sheet { get; set; } = "";
+        public string Format { get; set; } = "excel";        // excel | xml | json | csv
+        public string RecordPath { get; set; } = "";         // XML: kayıt elemanlarının XPath'i (//Product), JSON: dizinin yolu (data.items)
+        public string Headers { get; set; } = "";            // isteğe bağlı HTTP başlıkları, her satırda "Başlık: değer" (API anahtarı vb.)
         public int HeaderRow { get; set; } = 1;
         public int DataStartRow { get; set; } = 2;
         public List<ColMap> Columns { get; set; } = new List<ColMap>();
