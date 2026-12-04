@@ -219,7 +219,7 @@ namespace TeklifApp.Core
     // ====================================================================
     //  Teklifi dışa aktarma: PDF, Excel (Teklif + Teklif 2 sekmesi), ürün görselleri klasörü
     // ====================================================================
-    public static class OfferExport
+    public static partial class OfferExport
     {
         static string Desktop => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
 
@@ -285,6 +285,8 @@ namespace TeklifApp.Core
 
         public static string Excel(SheetModel m)
         {
+            if (m.Form == "Online") return ExcelOnline(m);
+            if (m.Form == "SSH") return ExcelSsh(m);
             string path = Path.Combine(Desktop, SafeName(m.ProjeAdi) + "_" + DateTime.Now.ToString("dd.MM.yyyy_HH.mm") + ".xlsx");
             var s = App.Settings;
             int nc = m.Categories.Count, n = m.Lines.Count;
