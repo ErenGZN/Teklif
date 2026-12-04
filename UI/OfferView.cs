@@ -28,6 +28,7 @@ namespace TeklifApp.UI
             bar.Controls.Add(Theme.MakeButton("📄  PDF'e Kaydet", async (s, e) => await Do(() => OfferExport.Pdf(SheetModel.FromLive()), "PDF"), true));
             bar.Controls.Add(Theme.MakeButton("📊  Excel'e Aktar", async (s, e) => await Do(() => OfferExport.Excel(SheetModel.FromLive()), "Excel"), true));
             bar.Controls.Add(Theme.MakeButton("🖼  Görselleri Kaydet", (s, e) => SaveImages(), true));
+            bar.Controls.Add(Theme.MakeButton("📥  Dökümanları İndir", (s, e) => SaveDocs(), true));
             bar.Controls.Add(Theme.MakeButton("🎞  Alt Görseller", (s, e) => EditFooter(), true));
             bar.Controls.Add(Theme.MakeButton("🗑  Temizle", (s, e) => ClearAll(), true));
             chkNoLines = new CheckBox { Text = "Çizgileri kaldır", AutoSize = true, Margin = new Padding(8, 9, 0, 0), Checked = App.Offer.HideBorders };
@@ -70,8 +71,10 @@ namespace TeklifApp.UI
 
         void Canvas_Edited(string id, string text)
         {
-            var o = App.Offer;
+            var o = App.Offer; var set = App.Settings;
             var m = SheetModel.FromLive();
+            double d;
+            Func<string, double> pct = t => U.TryNum((t ?? "").Replace("%", "").Trim(), out d) ? Math.Max(0, d) / 100.0 : 0;
             if (id.StartsWith("f:"))
             {
                 switch (id)
@@ -86,17 +89,22 @@ namespace TeklifApp.UI
                 }
             }
             else if (id == "note") o.Notes[App.Currency] = text;     // not metni seçili kura özel saklanır
+            else if (id == "report") o.Report = text;
+            else if (id == "sshdisc") o.SshDiscount = Math.Min(1, pct(text));
+            else if (id == "sshkdv") { set.Kdv = pct(text); App.SaveSettings(); }
+            else if (id == "yon") { set.Faaliyet = pct(text); App.SaveSettings(); }
+            else if (id == "nak") { set.Nakliye = pct(text); App.SaveSettings(); }
+            else if (id == "mon") { set.Montaj = pct(text); App.SaveSettings(); }
             else
             {
                 string[] p = id.Split(':'); int i;
                 if (p.Length == 2 && int.TryParse(p[1], out i) && i >= 0 && i < m.Lines.Count)
                 {
-                    var st = o.Lines[m.Lines[i].Kod];
-                    double d;
+                    var st = o.Lines[m.Lines[i].Kod].Get(m.Lines[i].GrupIdx);     // aynı ürünün farklı grup satırları ayrı veri tutar
                     if (p[0] == "q") st.Qty = U.TryNum(text, out d) && d >= 0 ? d : 1;
                     else if (p[0] == "m") st.Material = text;
                     else if (p[0] == "g") st.ProductGroup = text;
-                    else if (p[0] == "d") st.Discount = U.TryNum(text.Replace("%", "").Trim(), out d) ? Math.Max(0, Math.Min(100, d)) / 100.0 : 0;
+                    else if (p[0] == "d" || p[0] == "x") st.Discount = Math.Min(1, pct(text));
                 }
             }
             App.SaveOffer();
@@ -156,6 +164,23 @@ namespace TeklifApp.UI
             catch (Exception ex) { Cursor = Cursors.Default; MessageBox.Show(ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
 
+        async void SaveDocs()
+        {
+            var m = SheetModel.FromLive();
+            if (m.Lines.Count == 0) { MessageBox.Show("Teklifte ürün yok.", "Uyarı"); return; }
+            if (string.IsNullOrWhiteSpace(App.Settings.DocBaseUrl)) { MessageBox.Show("Döküman linki ayarlanmamış (Ayarlar > Genel > Döküman linki).", "Uyarı"); return; }
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                string r = await OfferExport.Docs(m);
+                Cursor = Cursors.Default;
+                var parts = r.Split('|');
+                MessageBox.Show(parts[1] + " döküman masaüstündeki klasöre kaydedildi" + (parts[2] != "0" ? "\n(" + parts[2] + " ürünün dökümanı bulunamadı)" : "") + ":\n" + parts[0], "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (parts[1] != "0") System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(parts[0]) { UseShellExecute = true });
+            }
+            catch (Exception ex) { Cursor = Cursors.Default; MessageBox.Show(ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
         void EditFooter()
         {
             using (var d = new FooterDialog()) d.ShowDialog(this);
@@ -167,7 +192,7 @@ namespace TeklifApp.UI
             if (MessageBox.Show("Teklif için seçilen tüm ürünler ve girilen bilgiler temizlensin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             App.Offer.Lines.Clear(); App.Offer.EditingId = null;
             App.Offer.ProjeAdi = App.Offer.ProjeNo = App.Offer.Musteri = App.Offer.Yetkili = App.Offer.MusteriTel = App.Offer.MusteriEposta = "";
-            App.Offer.Notes.Clear();
+            App.Offer.Notes.Clear(); App.Offer.Report = ""; App.Offer.SshDiscount = 0;
             App.SaveOffer(); App.Raise("offer");
         }
     }
