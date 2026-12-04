@@ -19,7 +19,16 @@ namespace TeklifApp.Core
         static readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
         public static volatile bool Busy;
 
-        public static readonly string[] AllJobs = { "Maliyet", "Maliyetler", "Calisma", "Urunler", "Kurlar" };
+        /// <summary>Aktif formun veri işleri (Tümünü güncelle bu sırayla çalışır).</summary>
+        public static string[] AllJobs
+        {
+            get
+            {
+                if (App.IsKurumsal) return new[] { "Maliyet", "Maliyetler", "Calisma", "Urunler", "Kurlar" };
+                if (App.IsOnline) return new[] { "Maliyet", "Urunler", "Kurlar" };
+                return new[] { "Urunler", "Kurlar" };
+            }
+        }
 
         public static string JobTitle(string job)
         {
@@ -64,7 +73,11 @@ namespace TeklifApp.Core
                 }
 
                 // Zincirleme yeniden hesaplama: sadece bir kez ve en sonda
-                if (changed.Contains("Maliyet") || changed.Contains("Maliyetler"))
+                if (!App.IsKurumsal)
+                {
+                    if (App.IsOnline && (changed.Contains("Maliyet") || changed.Contains("Urunler"))) { say("Maliyetler Ürünler'e işleniyor..."); Store.RebuildOnline(); }
+                }
+                else if (changed.Contains("Maliyet") || changed.Contains("Maliyetler"))
                 {
                     say("Maliyetler ve Çalışma Dosyası hesaplanıyor...");
                     Store.RebuildFrom("Maliyetler");
@@ -224,8 +237,39 @@ namespace TeklifApp.Core
         }
 
         // ------------------------------ ÜRÜNLER ------------------------------
+        static async Task<bool> SyncUrunlerOther(Action<string> say, CancellationToken ct)
+        {
+            var cfg = App.Settings.Src("Urunler");
+            var rows = await ReadSource(cfg, cfg.DataStartRow, say, ct).ConfigureAwait(false);
+            Func<string, string> L = key => { var c = cfg.Columns.FirstOrDefault(x => x.Key == key); return c == null ? "" : c.Letter; };
+            var list = new List<UrunRow>(); var sb = new StringBuilder();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string curCat = "";
+            foreach (var r in rows)
+            {
+                string kod = U.Clean(Cell(r, L("kod"))), tanim = U.Clean(Cell(r, L("tanim")));
+                if (App.IsSsh && kod == "") { if (tanim != "") curCat = tanim; continue; }   // SSH: kodsuz satır = kategori başlığı
+                if (kod == "" || !seen.Add(kod)) continue;
+                var u = new UrunRow { Kod = kod, Tanim = tanim, Fiyat = new double[1] };
+                if (App.IsSsh) { u.Kategori = curCat; u.Mal = U.Num(Cell(r, L("malzeme"))); u.Isc = U.Num(Cell(r, L("iscilik"))); }
+                else
+                {
+                    u.Kategori = U.Clean(Cell(r, L("kategori"))); u.Kod2 = U.Clean(Cell(r, L("kod2"))); u.Renk = U.Clean(Cell(r, L("renk")));
+                    u.G = U.Clean(Cell(r, L("v2"))); u.D = U.Clean(Cell(r, L("v3"))); u.Fiyat[0] = U.Num(Cell(r, L("fiyat0")));
+                }
+                list.Add(u);
+                sb.Append(u.Kod).Append('|').Append(u.Kod2).Append('|').Append(u.Tanim).Append('|').Append(u.Renk).Append('|').Append(u.Kategori).Append('|')
+                  .Append(u.Fiyat[0].ToString("R", U.INV)).Append('|').Append((u.Mal ?? 0).ToString("R", U.INV)).Append('|').Append((u.Isc ?? 0).ToString("R", U.INV)).Append('\n');
+            }
+            string h = Sha(sb);
+            if (Store.Hashes.TryGetValue("Urunler", out var old) && old == h && Store.Urunler.Count == list.Count) return false;
+            lock (Store.Lock) { Store.Urunler = list; Store.Hashes["Urunler"] = h; }
+            return true;
+        }
+
         static async Task<bool> SyncUrunler(Action<string> say, CancellationToken ct)
         {
+            if (!App.IsKurumsal) return await SyncUrunlerOther(say, ct).ConfigureAwait(false);
             var cfg = App.Settings.Src("Urunler");
             var rows = await ReadSource(cfg, cfg.DataStartRow, say, ct).ConfigureAwait(false);
             string L(string key) => cfg.Columns.First(c => c.Key == key).Letter;
