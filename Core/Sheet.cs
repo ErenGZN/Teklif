@@ -140,6 +140,7 @@ namespace TeklifApp.Core
         public long Created { get; set; } = DateTime.Now.Ticks;
         public long Updated { get; set; } = DateTime.Now.Ticks;
         public SheetModel Sheet { get; set; } = new SheetModel();
+        public string Status { get; set; } = "";            // teklif durumu (Onaylandı, Beklemede...)
         [System.Text.Json.Serialization.JsonIgnore] public DateTime CreatedAt => new DateTime(Created);
         [System.Text.Json.Serialization.JsonIgnore] public DateTime UpdatedAt => new DateTime(Updated);
     }
