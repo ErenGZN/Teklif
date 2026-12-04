@@ -11,34 +11,37 @@ namespace TeklifApp.Core
     public static partial class OfferExport
     {
         /// <summary>
-        /// Tekliftekileri ürünlerin dökümanlarını (Ayarlar'daki döküman linki + ürün kodu + uzantı) indirip masaüstünde
-        /// "ProjeAdı_Dokumanlar" klasörüne kaydeder. Dönüş: "klasör|indirilen|bulunamayan".
+        /// Tekliftekileri ürünlerin dökümanlarını indirir: döküman linki + ürün kodunun ilk N hanesi (Ayarlar > Döküman anahtarı) + uzantı.
+        /// Aynı grup koduna sahip ürünler tek dökümanı paylaşır; her döküman bir kez indirilir.
+        /// Dönüş: "klasör|indirilen|bulunamayan|ürün sayısı".
         /// </summary>
         public static async Task<string> Docs(SheetModel m)
         {
             string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), SafeName(m.ProjeAdi) + "_Dokumanlar");
             Directory.CreateDirectory(dir);
-            var s = App.Settings; int ok = 0, miss = 0;
-            var codes = m.Lines.Select(l => l.Disp).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct().ToList();
-            var tasks = codes.Select(async code =>
+            var s = App.Settings; int ok = 0, miss = 0, n = s.DocKeyLength;
+            Func<string, string> key = c => (n > 0 && c.Length > n) ? c.Substring(0, n) : c;
+            var codes = m.Lines.Select(l => (l.Disp ?? "").Trim()).Where(c => c != "").ToList();
+            var keys = codes.Select(key).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            string ext = string.IsNullOrEmpty(s.DocSuffix) ? ".pdf" : s.DocSuffix;
+            var tasks = keys.Select(async k =>
             {
                 try
                 {
-                    using (var resp = await Net.Http.GetAsync(s.DocBaseUrl + code + s.DocSuffix).ConfigureAwait(false))
+                    using (var resp = await Net.Http.GetAsync(s.DocBaseUrl + k + s.DocSuffix).ConfigureAwait(false))
                     {
                         if (!resp.IsSuccessStatusCode) { System.Threading.Interlocked.Increment(ref miss); return; }
                         var data = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-                        string ext = string.IsNullOrEmpty(s.DocSuffix) ? ".pdf" : s.DocSuffix;
-                        File.WriteAllBytes(Path.Combine(dir, SafeName(code) + ext), data);
+                        File.WriteAllBytes(Path.Combine(dir, SafeName(k) + ext), data);
                         System.Threading.Interlocked.Increment(ref ok);
                     }
                 }
                 catch { System.Threading.Interlocked.Increment(ref miss); }
             });
             await Task.WhenAll(tasks).ConfigureAwait(false);
-            return dir + "|" + ok + "|" + miss;
+            return dir + "|" + ok + "|" + miss + "|" + codes.Count;
         }
-    
+
         // ------------------------------------------------------------------ ortak yardımcılar
         static string XPath(SheetModel m, string ext) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), SafeName(m.ProjeAdi) + "_" + DateTime.Now.ToString("dd.MM.yyyy_HH.mm") + ext);
 
