@@ -17,6 +17,9 @@ namespace TeklifApp.UI
         }
 
         FlowLayoutPanel menu;
+        Panel brandPanel;
+        FlowLayoutPanel rightPanel;
+        readonly ToolTip tip = new ToolTip();
         Panel content, top;
         Label lblStatus, lblBrand;
         PictureBox picLogo;
@@ -30,32 +33,36 @@ namespace TeklifApp.UI
         {
             App.CaptureUi();
             Text = App.FormTitle(App.Form);
-            Size = new Size(1440, 880);
-            MinimumSize = new Size(1000, 620);
+            // Farklı çözünürlükler: pencere ekrana sığacak şekilde küçültülür; ilk açılış tam ekrandır
+            var wa = Screen.PrimaryScreen.WorkingArea;
+            Size = new Size(Math.Min(1440, wa.Width - 40), Math.Min(880, wa.Height - 40));
+            MinimumSize = new Size(Math.Min(900, wa.Width - 40), Math.Min(560, wa.Height - 40));
             StartPosition = FormStartPosition.CenterScreen;
+            WindowState = FormWindowState.Maximized;
             Font = Theme.UI;
             LoadIcon();
 
             // ------- üst bar: marka + hap sekmeler + sağ düğmeler -------
             top = new Panel { Dock = DockStyle.Top, Height = 60, Tag = "panel" };
-            var brand = new Panel { Dock = DockStyle.Left, Width = 290, Tag = "panel", Cursor = Cursors.Hand };
+            brandPanel = new Panel { Dock = DockStyle.Left, Width = 290, Tag = "panel", Cursor = Cursors.Hand };
             picLogo = new PictureBox { Size = new Size(34, 34), Location = new Point(14, 13), SizeMode = PictureBoxSizeMode.Zoom, Tag = "keep" };
             lblBrand = new Label { AutoSize = false, Location = new Point(54, 8), Size = new Size(232, 44), TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 10f), Tag = "keep" };
-            brand.Controls.Add(picLogo); brand.Controls.Add(lblBrand);
-            EventHandler openMenu = (s0, e0) => ShowFormMenu(brand);
-            brand.Click += openMenu; lblBrand.Click += openMenu; picLogo.Click += openMenu;
-            menu = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(4, 11, 0, 0), Tag = "panel" };
-            var right = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, Padding = new Padding(0, 12, 12, 0), Tag = "panel" };
+            brandPanel.Controls.Add(picLogo); brandPanel.Controls.Add(lblBrand);
+            EventHandler openMenu = (s0, e0) => ShowFormMenu(brandPanel);
+            brandPanel.Click += openMenu; lblBrand.Click += openMenu; picLogo.Click += openMenu;
+            menu = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, Padding = new Padding(4, 11, 0, 0), Tag = "panel" };
+            rightPanel = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, Padding = new Padding(0, 12, 12, 0), Tag = "panel" };
             btnAll = Theme.MakeButton("⟳  Tümünü Güncelle", async (s, e) => await UpdateAll());
             btnUpdate = Theme.MakeButton("⬆  Sürüm", async (s, e) => await CheckUpdate(), true);
             btnTheme = Theme.MakeButton("🌙", (s, e) => ToggleDark(), true, 44);
             btnLock = Theme.MakeButton("🔒 Kilitle", (s, e) => Lock(), true);
             btnLock.Visible = false;
-            foreach (var b in new Control[] { btnLock, btnAll, btnUpdate, btnTheme }) right.Controls.Add(b);
+            foreach (var b in new Control[] { btnLock, btnAll, btnUpdate, btnTheme }) rightPanel.Controls.Add(b);
             var line = new Panel { Dock = DockStyle.Bottom, Height = 1, Tag = "keep" };
             line.Paint += (s, e) => e.Graphics.Clear(Theme.P.Border);
-            top.Controls.Add(menu); top.Controls.Add(right); top.Controls.Add(brand); top.Controls.Add(line);
+            top.Controls.Add(menu); top.Controls.Add(rightPanel); top.Controls.Add(brandPanel); top.Controls.Add(line);
 
+            Resize += (s0, e0) => AdjustTopBar();
             lblStatus = new Label { Dock = DockStyle.Bottom, Height = 24, Padding = new Padding(8, 4, 0, 0), Tag = "sub" };
             content = new Panel { Dock = DockStyle.Fill };
             Controls.Add(content); Controls.Add(lblStatus); Controls.Add(top);
@@ -66,6 +73,7 @@ namespace TeklifApp.UI
             ApplyBrand();
             ApplyTheme();
             Open(tabs[0]);
+            AdjustTopBar();
 
             stampTimer = new System.Windows.Forms.Timer { Interval = 15000 };
             stampTimer.Tick += (s, e) => CheckStamp();
@@ -112,6 +120,28 @@ namespace TeklifApp.UI
             }
         }
 
+        /// <summary>
+        /// Üst çubuk dar ekranda sığmazsa kademeli olarak küçülür: (1) sağ düğmeler sadece ikon, (2) sekmeler kompakt, (3) marka alanı dar.
+        /// Yine sığmazsa menü yatay kaydırılabilir.
+        /// </summary>
+        void AdjustTopBar()
+        {
+            if (menu == null || tabs.Count == 0) return;
+            int avail = top.ClientSize.Width;
+            for (int level = 0; level <= 3; level++)
+            {
+                bool icon = level >= 1, compact = level >= 2, narrow = level >= 3;
+                btnAll.Text = icon ? "⟳" : "⟳  Tümünü Güncelle"; btnUpdate.Text = icon ? "⬆" : "⬆  Sürüm"; btnLock.Text = icon ? "🔒" : "🔒 Kilitle";
+                if (icon) { tip.SetToolTip(btnAll, "Tümünü Güncelle"); tip.SetToolTip(btnUpdate, "Sürüm Güncelle"); tip.SetToolTip(btnLock, "Kilitle"); }
+                foreach (var t in tabs) if (t.Btn.Compact != compact) t.Btn.SetCompact(compact);
+                brandPanel.Width = narrow ? 200 : 290;
+                lblBrand.Font = new Font("Segoe UI Semibold", narrow ? 9f : 10f); lblBrand.Size = new Size(brandPanel.Width - 58, 44);
+                rightPanel.PerformLayout();
+                int tabsW = tabs.Where(t => t.Btn.Visible).Sum(t => t.Btn.Width + t.Btn.Margin.Horizontal) + 8;
+                if (brandPanel.Width + rightPanel.PreferredSize.Width + tabsW <= avail) break;
+            }
+        }
+
         void ShowFormMenu(Control anchor)
         {
             var cm = new ContextMenuStrip { Font = new Font("Segoe UI", 10f) };
@@ -134,6 +164,7 @@ namespace TeklifApp.UI
             ApplyBrand(); ApplyTheme();
             btnLock.Visible = App.Unlocked;
             Open(tabs[0]);
+            AdjustTopBar();
             if (App.Settings.TasksDirty)
             {
                 App.Settings.TasksDirty = false; App.SaveSettings();
