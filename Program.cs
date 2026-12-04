@@ -25,6 +25,11 @@ namespace TeklifApp
                 return Headless.Run(job, ti >= 0 && ti + 1 < args.Length ? args[ti + 1] : null);
             }
 
+            // Ekran ölçekleme: "Sabit" mod tasarımı her bilgisayarda aynı tutar (pencere oluşmadan önce ayarlanmalıdır)
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.SetHighDpiMode(App.Global.DpiMode == "Net" ? HighDpiMode.PerMonitorV2 : HighDpiMode.DpiUnaware);
+
             bool created;
             using (var mtx = new Mutex(true, "TeklifApp.SingleInstance", out created))
             {
@@ -33,7 +38,6 @@ namespace TeklifApp
                     MessageBox.Show("Uygulama zaten açık.", "Teklif Formu", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 0;
                 }
-                ApplicationConfiguration.Initialize();
                 Application.Run(new MainForm());
             }
             return 0;
