@@ -134,7 +134,7 @@ namespace TeklifApp.Core
         }
 
         /// <summary>URL veya yerel dosya yolunu geçici dosyaya indirir/kopyalar. Dönen yol işlem sonunda silinmelidir.</summary>
-        public static async Task<string> FetchToTemp(string urlOrPath, CancellationToken ct = default)
+        public static async Task<string> FetchToTemp(string urlOrPath, CancellationToken ct = default, string headers = null)
         {
             string tmp = Path.Combine(Path.GetTempPath(), "teklifapp_" + Guid.NewGuid().ToString("N") + ".tmp");
             if (File.Exists(urlOrPath))
@@ -143,7 +143,14 @@ namespace TeklifApp.Core
                 return tmp;
             }
             var uri = new Uri(urlOrPath);
-            using (var resp = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
+            var req = new HttpRequestMessage(HttpMethod.Get, uri);
+            if (!string.IsNullOrWhiteSpace(headers))
+                foreach (var line in headers.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int i = line.IndexOf(':'); if (i <= 0) continue;
+                    req.Headers.TryAddWithoutValidation(line.Substring(0, i).Trim(), line.Substring(i + 1).Trim());
+                }
+            using (var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
             {
                 resp.EnsureSuccessStatusCode();
                 using (var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
