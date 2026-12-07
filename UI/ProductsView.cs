@@ -86,6 +86,7 @@ namespace TeklifApp.UI
 
             var bNext = Theme.MakeButton("Sonraki seçili ▶", (s, e) => NextSelected(), true); bNext.Margin = new Padding(2, 2, 4, 0); top.Controls.Add(bNext);
             var bClr = Theme.MakeButton("Seçimleri temizle", (s, e) => ClearSelection(), true); bClr.Margin = new Padding(2, 2, 4, 0); top.Controls.Add(bClr);
+            var bCust = Theme.MakeButton("➕ Özel Ürün Ekle", (s, e) => CustomItemDialog.AddNew(this)); top.Controls.Add(bCust);
             btnUpdate = Theme.MakeButton("⟳ Veri Güncelle", async (s, e) => await RunJob("Urunler"));
             btnUpdate.Margin = new Padding(10, 2, 4, 0); top.Controls.Add(btnUpdate);
             btnKur = Theme.MakeButton("💱 Kur Güncelle", async (s, e) => await RunJob("Kurlar"));
@@ -378,7 +379,7 @@ namespace TeklifApp.UI
         {
             if (MessageBox.Show("Teklif için seçilen tüm ürünler (miktar ve iskonto bilgileriyle birlikte) temizlensin mi?", "Onay",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            App.Offer.Lines.Clear();
+            App.Offer.Lines.Clear(); App.Offer.Custom.Clear();
             App.SaveOffer();
             lastJump = -1;
             RebuildView();
