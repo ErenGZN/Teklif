@@ -38,6 +38,9 @@ namespace TeklifApp.Core
         public double KarRate { get; set; }
         public double BayiAlis { get; set; }
         public double NetKar { get; set; }
+        public string CustomId { get; set; } = "";            // dolu ise özel üründür
+        public string ImagePath { get; set; } = "";          // özel ürün görseli
+        public CustomItem Custom { get; set; } = null;        // özel ürünün girdileri (kayıtlı tekliften düzenleme için)
         [System.Text.Json.Serialization.JsonIgnore] public string Disp => string.IsNullOrEmpty(Kod2) ? Kod : Kod2;
     }
 
@@ -128,6 +131,7 @@ namespace TeklifApp.Core
                     KdvUnit = l.KdvUnit, UnitInc = l.UnitInc, Ham = l.Ham, Yon = l.Yon, Nak = l.Nak, Mon = l.Mon,
                     KarRate = l.KarRate, BayiAlis = l.BayiAlis, NetKar = l.NetKar
                 };
+                if (l.Custom != null) { sl.CustomId = l.Custom.Id; sl.ImagePath = l.Custom.ImagePath; sl.Custom = l.Custom.Clone(); sl.GrupAdi = ""; sl.GrupIdx = 0; }
                 m.Lines.Add(sl);
             }
             return m;
@@ -183,9 +187,10 @@ namespace TeklifApp.Core
             o.Notes.Clear(); o.Notes[m.Cur] = m.Note; o.HideBorders = m.NoBorders;
             o.Report = m.Report ?? ""; o.SshDiscount = m.IskontoOran;
             o.EditingId = so.Id;
-            o.Lines.Clear();
+            o.Lines.Clear(); o.Custom.Clear();
             foreach (var l in m.Lines)
             {
+                if (l.Custom != null) { o.Custom.Add(l.Custom.Clone()); continue; }      // özel ürünler
                 int g = App.IsKurumsal ? (l.GrupIdx > 0 ? l.GrupIdx : Math.Max(0, s.Groups.FindIndex(x => x.Title == l.GrupAdi))) : 0;
                 LineState st;
                 if (!o.Lines.TryGetValue(l.Kod, out st)) { st = new LineState { Selected = true }; o.Lines[l.Kod] = st; }
