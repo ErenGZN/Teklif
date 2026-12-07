@@ -77,6 +77,12 @@ namespace TeklifApp.UI
             return im;
         }
 
+        /// <summary>Ürün görseli; özel ürünlerde kullanıcının seçtiği dosya.</summary>
+        static Image LineImage(SheetLine l)
+        {
+            return string.IsNullOrEmpty(l.CustomId) ? ProductImage(l.Kod) : Load(l.ImagePath);
+        }
+
         static Image ProductImage(string kod)
         {
             string key = "prod:" + kod;
@@ -240,9 +246,9 @@ namespace TeklifApp.UI
 
                 for (int i = 0; i < 10; i++) Box(g, new RectangleF(cx[i], y, cx[i + 1] - cx[i], h));
                 Txt(g, (n + 1).ToString(), fp, Color.Black, new RectangleF(cx[0], y, cx[1] - cx[0], h), StringAlignment.Center, StringAlignment.Center, false, 0);
-                var pim = ProductImage(l.Kod);
+                var pim = LineImage(l);
                 if (pim != null) DrawFit(g, pim, new RectangleF(cx[1] + 10, y + 4, cx[2] - cx[1] - 20, h - 8));
-                Txt(g, l.Kod, fp, Color.Black, new RectangleF(cx[2], y, cx[3] - cx[2], h), StringAlignment.Near);
+                Txt(g, l.Disp, fp, Color.Black, new RectangleF(cx[2], y, cx[3] - cx[2], h), StringAlignment.Near);
                 Txt(g, desc, fp, Color.Black, new RectangleF(cx[3], y, cx[4] - cx[3], h), StringAlignment.Near);
                 Txt(g, Qty(l.Qty), fp, Color.Black, new RectangleF(cx[4], y, cx[5] - cx[4], h), StringAlignment.Center, StringAlignment.Center, false, 0);
                 Txt(g, string.IsNullOrEmpty(l.Material) && dup.Contains(l.Kod) ? l.GrupAdi : l.Material, fp, Color.Black, new RectangleF(cx[5], y, cx[6] - cx[5], h), StringAlignment.Center);
@@ -251,6 +257,7 @@ namespace TeklifApp.UI
                 Txt(g, m.Money(l.Unit), fp, Color.Black, new RectangleF(cx[8], y, cx[9] - cx[8], h), StringAlignment.Center, StringAlignment.Center, false, 0);
                 Txt(g, m.Money(l.Total), fp, Color.Black, new RectangleF(cx[9], y, cx[10] - cx[9], h), StringAlignment.Center, StringAlignment.Center, false, 0);
                 res.Hits.Add(new Hit { R = new RectangleF(cx[4], y, cx[5] - cx[4], h), Id = "q:" + n, Text = Qty(l.Qty) });
+                if (!string.IsNullOrEmpty(l.CustomId)) res.Hits.Add(new Hit { R = new RectangleF(cx[2], y, cx[4] - cx[2], h), Id = "c:" + n, Kind = "custom" });
                 res.Hits.Add(new Hit { R = new RectangleF(cx[5], y, cx[6] - cx[5], h), Id = "m:" + n, Text = l.Material ?? "" });
                 res.Hits.Add(new Hit { R = new RectangleF(cx[6], y, cx[7] - cx[6], h), Id = "g:" + n, Text = l.ProductGroup ?? "" });
 
