@@ -58,6 +58,28 @@ namespace TeklifApp.Core
         }
     }
 
+    /// <summary>
+    /// Özel ürün: Ürünler listesinde olmayan, teklife elle eklenen ürün. Tüm alanlar manuel girilir; Ürünler'e kaydedilmez.
+    /// Girilen fiyat/maliyet değerleri Cur para birimindedir; teklifteki kura göre otomatik çevrilir.
+    /// </summary>
+    public class CustomItem : LineData
+    {
+        public const string Prefix = "ÖZEL-";
+        public string Id { get; set; } = Guid.NewGuid().ToString("N").Substring(0, 6);
+        public string Kod2 { get; set; } = "";          // kullanıcının yazdığı ürün kodu
+        public string Tanim { get; set; } = "";
+        public string Aciklama { get; set; } = "";
+        public string Renk { get; set; } = "";          // Online
+        public string Kategori { get; set; } = "";      // Kurumsal: oranlar için kategori anahtarı (örn. 01-Koltuk)
+        public string ImagePath { get; set; } = "";
+        public string Cur { get; set; } = "TL";
+        public double Price { get; set; }               // Kurumsal: liste fiyatı (KDV hariç) | Online: satış fiyatı (KDV dahil) | SSH: birim fiyat (0 = otomatik hesapla)
+        public double Mal { get; set; }                 // birim malzeme maliyeti
+        public double Isc { get; set; }                 // birim işçilik maliyeti
+        [System.Text.Json.Serialization.JsonIgnore] public string Key => Prefix + Id;
+        public CustomItem Clone() { return (CustomItem)MemberwiseClone(); }
+    }
+
     public class OfferState
     {
         public string ProjeAdi { get; set; } = "";
@@ -75,6 +97,7 @@ namespace TeklifApp.Core
         public string Report { get; set; } = "";             // SSH: teknik servis raporu metni
         public double SshDiscount { get; set; } = 0;         // SSH: toplam iskonto oranı (F29)
         public Dictionary<string, LineState> Lines { get; set; } = new Dictionary<string, LineState>();
+        public List<CustomItem> Custom { get; set; } = new List<CustomItem>();    // özel ürünler (teklife özel)
         public LineState Line(string kod)
         {
             LineState l;
@@ -218,6 +241,7 @@ namespace TeklifApp.Core
         public double List, Unit, Total, Mat, Isc, Nihai, Kar;
         public double KdvUnit, UnitInc, Ham, Yon, Nak, Mon, KarRate, BayiAlis, NetKar;
         public string CatKey;
+        public CustomItem Custom;
     }
 
     public class OfferTotals
@@ -274,44 +298,26 @@ namespace TeklifApp.Core
                 foreach (int gi in groups)
                 {
                     int g = gi >= 0 && gi < Math.Max(1, s.Groups.Count) ? gi : 0;
-                    var d = st.Get(g);
-                    var ol = new OfferLine { P = p, S = st, D = d, Group = g, CatKey = p.Kategori };
-                    if (App.IsKurumsal)
-                    {
-                        var ci = Calc.Product(p, g, cur, rate);
-                        ol.List = ci.Price; ol.Unit = ol.List * (1 - d.Discount); ol.Total = ol.Unit * d.Qty;
-                        ol.Mat = (ci.Mal ?? 0) * d.Qty; ol.Isc = (ci.Isc ?? 0) * d.Qty;
-                        ol.Nihai = Nihai(ol.Mat, ol.Isc, p.Kategori);
-                        ol.Kar = ol.Nihai == 0 ? 0 : ol.Total / ol.Nihai - 1;
-                        tot.Toplam += ol.Total;
-                    }
-                    else if (App.IsOnline)
-                    {   // G = liste (KDV hariç) = satış fiyatı / 1,1 ; H = G x (1-iskonto) ; I = H x KDV ; J = H + I ; K = J x adet (KDV dahil)
-                        ol.List = p.Fiyat[0] / rate / 1.1; ol.Unit = ol.List * (1 - d.Discount);
-                        ol.KdvUnit = ol.Unit * s.Kdv; ol.UnitInc = ol.Unit + ol.KdvUnit; ol.Total = ol.UnitInc * d.Qty;
-                        ol.Mat = (p.Mal ?? 0) / rate * d.Qty; ol.Isc = (p.Isc ?? 0) / rate * d.Qty;
-                        ol.Nihai = (ol.Mat + ol.Isc) * (1 + s.Faaliyet + s.Nakliye);
-                        ol.Kar = ol.Nihai == 0 ? 0 : (ol.Total / (1 + s.Kdv)) / ol.Nihai - 1;
-                        tot.Toplam += ol.Total / (1 + s.Kdv); discN++; tot.AvgDisc += d.Discount;
-                    }
-                    else
-                    {   // SSH: ham = malzeme + işçilik ; nihai = ham x (1 + yönetim + nakliye + montaj) ; birim fiyat = nihai x (1 + kar)
-                        double malTl = p.Mal ?? 0, iscTl = p.Isc ?? 0, hamTl = malTl + iscTl;
-                        ol.Mat = malTl / rate; ol.Isc = iscTl / rate; ol.Ham = ol.Mat + ol.Isc;
-                        ol.Yon = ol.Ham * s.Faaliyet; ol.Nak = ol.Ham * s.Nakliye; ol.Mon = ol.Ham * s.Montaj;
-                        ol.Nihai = ol.Ham + ol.Yon + ol.Nak + ol.Mon;
-                        ol.KarRate = KarFor(hamTl);
-                        ol.Unit = ol.Nihai * (1 + ol.KarRate); ol.List = ol.Unit;
-                        ol.Total = ol.Unit * d.Qty;
-                        ol.BayiAlis = ol.Unit * (1 - d.Discount);
-                        ol.NetKar = ol.Nihai == 0 ? 0 : ol.BayiAlis / ol.Nihai - 1;
-                        ol.Kar = ol.NetKar;
-                        tot.Toplam += ol.Total;
-                    }
+                    var ol = Build(p, st.Get(g), g, null, cur, rate, s, tot, ref discN);
+                    ol.S = st;
                     list.Add(ol);
-                    if (!App.IsSsh) { tot.Mat += ol.Mat; tot.Isc += ol.Isc; tot.Nihai += ol.Nihai; }
                 }
             }
+
+            // Özel ürünler: ürün listesine kaydedilmez, teklifte ürünlerin altına eklenir (aynı hesap mantığı)
+            foreach (var ci in App.Offer.Custom)
+            {
+                double rc = Store.Rate(ci.Cur);     // girilen değerleri TL'ye çevirir
+                var p = new UrunRow
+                {
+                    Kod = ci.Key, Kod2 = string.IsNullOrWhiteSpace(ci.Kod2) ? "—" : ci.Kod2, Tanim = ci.Tanim, Aciklama = ci.Aciklama, Renk = ci.Renk,
+                    Kategori = ci.Kategori ?? "", Fiyat = new double[] { ci.Price * rc }, Mal = ci.Mal * rc, Isc = ci.Isc * rc
+                };
+                var ol = Build(p, ci, 0, ci, cur, rate, s, tot, ref discN);
+                ol.S = new LineState();
+                list.Add(ol);
+            }
+
             if (App.IsSsh)
             {   // TUTAR, İSKONTO (düşülür), ALT TOPLAM, KDV (alt toplam üzerinden), GENEL TOPLAM
                 tot.Iskonto = tot.Toplam * App.Offer.SshDiscount;
@@ -329,6 +335,50 @@ namespace TeklifApp.Core
                 if (App.IsOnline) tot.AvgDisc = discN == 0 ? 0 : tot.AvgDisc / discN;
             }
             return list;
+        }
+
+        /// <summary>Bir ürün (veya özel ürün) satırının fiyat/maliyet hesabı. Ürün TL değerleri p içindedir; rate ile seçili kura çevrilir.</summary>
+        static OfferLine Build(UrunRow p, LineData d, int g, CustomItem custom, string cur, double rate, AppSettings s, OfferTotals tot, ref int discN)
+        {
+            var ol = new OfferLine { P = p, D = d, Group = g, CatKey = p.Kategori, Custom = custom };
+            if (App.IsKurumsal)
+            {
+                double price, mal, isc;
+                if (custom != null) { price = p.Fiyat[0] / rate; mal = (p.Mal ?? 0) / rate; isc = (p.Isc ?? 0) / rate; }
+                else { var ci = Calc.Product(p, g, cur, rate); price = ci.Price; mal = ci.Mal ?? 0; isc = ci.Isc ?? 0; }
+                ol.List = price; ol.Unit = ol.List * (1 - d.Discount); ol.Total = ol.Unit * d.Qty;
+                ol.Mat = mal * d.Qty; ol.Isc = isc * d.Qty;
+                ol.Nihai = Nihai(ol.Mat, ol.Isc, p.Kategori);
+                ol.Kar = ol.Nihai == 0 ? 0 : ol.Total / ol.Nihai - 1;
+                tot.Toplam += ol.Total;
+            }
+            else if (App.IsOnline)
+            {   // G = liste (KDV hariç) = satış fiyatı / 1,1 ; H = G x (1-iskonto) ; I = H x KDV ; J = H + I ; K = J x adet (KDV dahil)
+                ol.List = p.Fiyat[0] / rate / 1.1; ol.Unit = ol.List * (1 - d.Discount);
+                ol.KdvUnit = ol.Unit * s.Kdv; ol.UnitInc = ol.Unit + ol.KdvUnit; ol.Total = ol.UnitInc * d.Qty;
+                ol.Mat = (p.Mal ?? 0) / rate * d.Qty; ol.Isc = (p.Isc ?? 0) / rate * d.Qty;
+                ol.Nihai = (ol.Mat + ol.Isc) * (1 + s.Faaliyet + s.Nakliye);
+                ol.Kar = ol.Nihai == 0 ? 0 : (ol.Total / (1 + s.Kdv)) / ol.Nihai - 1;
+                tot.Toplam += ol.Total / (1 + s.Kdv); discN++; tot.AvgDisc += d.Discount;
+            }
+            else
+            {   // SSH: ham = malzeme + işçilik ; nihai = ham x (1 + yönetim + nakliye + montaj) ; birim fiyat = nihai x (1 + kar)
+                double malTl = p.Mal ?? 0, iscTl = p.Isc ?? 0, hamTl = malTl + iscTl;
+                ol.Mat = malTl / rate; ol.Isc = iscTl / rate; ol.Ham = ol.Mat + ol.Isc;
+                ol.Yon = ol.Ham * s.Faaliyet; ol.Nak = ol.Ham * s.Nakliye; ol.Mon = ol.Ham * s.Montaj;
+                ol.Nihai = ol.Ham + ol.Yon + ol.Nak + ol.Mon;
+                ol.KarRate = KarFor(hamTl);
+                ol.Unit = ol.Nihai * (1 + ol.KarRate);
+                if (custom != null && custom.Price > 0) ol.Unit = p.Fiyat[0] / rate;     // özel ürün: elle girilen birim fiyat
+                ol.List = ol.Unit;
+                ol.Total = ol.Unit * d.Qty;
+                ol.BayiAlis = ol.Unit * (1 - d.Discount);
+                ol.NetKar = ol.Nihai == 0 ? 0 : ol.BayiAlis / ol.Nihai - 1;
+                ol.Kar = ol.NetKar;
+                tot.Toplam += ol.Total;
+            }
+            if (!App.IsSsh) { tot.Mat += ol.Mat; tot.Isc += ol.Isc; tot.Nihai += ol.Nihai; }
+            return ol;
         }
     }
 }
