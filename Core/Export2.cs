@@ -21,7 +21,7 @@ namespace TeklifApp.Core
             Directory.CreateDirectory(dir);
             var s = App.Settings; int ok = 0, miss = 0, n = s.DocKeyLength;
             Func<string, string> key = c => (n > 0 && c.Length > n) ? c.Substring(0, n) : c;
-            var codes = m.Lines.Select(l => (l.Disp ?? "").Trim()).Where(c => c != "").ToList();
+            var codes = m.Lines.Where(l => string.IsNullOrEmpty(l.CustomId)).Select(l => (l.Disp ?? "").Trim()).Where(c => c != "").ToList();
             var keys = codes.Select(key).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             string ext = string.IsNullOrEmpty(s.DocSuffix) ? ".pdf" : s.DocSuffix;
             var tasks = keys.Select(async k =>
@@ -134,7 +134,7 @@ namespace TeklifApp.Core
                 sh.Set(row, 16, new XF("(O" + row + "+P" + row + ")*(1+$Y$2+$Y$3)", l.Nihai), XlsxWriter.MONEY);
                 sh.Set(row, 17, new XF("IF(Q" + row + "=0,0,(K" + row + "/(1+$Y$4))/Q" + row + "-1)", l.Kar), XlsxWriter.PCT);
                 sh.Set(row, 19, um, XlsxWriter.MONEY); sh.Set(row, 20, ui, XlsxWriter.MONEY);
-                string ext; var d = ReadImage(l.Kod, out ext);
+                string ext; var d = LineImg(l, out ext);
                 AddImage(sh, d, ext, px[2] + 20, ry[row] + 4, px[3] - px[2] - 40, 60 * 96 / 72 - 8);
             }
             int tr0 = row;
@@ -204,7 +204,7 @@ namespace TeklifApp.Core
                     kar = "IF(" + cond + ",$AE$" + rr + "," + kar + ")";
                 }
                 sh.Set(row, 1, i + 1, XlsxWriter.INT); sh.Set(row, 2, null, XlsxWriter.CELL_C);
-                sh.Set(row, 3, l.Kod, XlsxWriter.CELL_L); sh.Set(row, 4, l.Tanim, XlsxWriter.CELL_L); sh.Set(row, 5, l.Qty, XlsxWriter.INT);
+                sh.Set(row, 3, l.Disp, XlsxWriter.CELL_L); sh.Set(row, 4, l.Tanim, XlsxWriter.CELL_L); sh.Set(row, 5, l.Qty, XlsxWriter.INT);
                 sh.Merge(row, 6, row, 7, new XF("W" + row, l.Unit), XlsxWriter.MONEY);
                 sh.Merge(row, 8, row, 10, new XF("F" + row + "*G" + row, l.Total), XlsxWriter.MONEY);
                 sh.Set(row, 13, l.Kod, XlsxWriter.CELL_C); sh.Set(row, 14, l.Mat, XlsxWriter.MONEY); sh.Set(row, 15, l.Isc, XlsxWriter.MONEY);
@@ -218,7 +218,7 @@ namespace TeklifApp.Core
                 sh.Set(row, 23, l.Discount, XlsxWriter.PCT);
                 sh.Set(row, 24, new XF("W" + row + "*(1-X" + row + ")", l.BayiAlis), XlsxWriter.MONEY);
                 sh.Set(row, 25, new XF("IFERROR(Y" + row + "/U" + row + "-1,0)", l.NetKar), XlsxWriter.PCT);
-                string ext; var d = ReadImage(l.Kod, out ext);
+                string ext; var d = LineImg(l, out ext);
                 AddImage(sh, d, ext, px[2] + 4, ry[row] + 2, px[3] - px[2] - 8, 21.75 * 96 / 72 - 4);
             }
             int t0 = row;
