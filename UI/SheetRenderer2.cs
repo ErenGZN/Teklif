@@ -153,7 +153,7 @@ namespace TeklifApp.UI
                 float h = Math.Max(80f, textH + 12);
                 for (int i = 0; i < 10; i++) Box(g, new RectangleF(cx[i], y, cx[i + 1] - cx[i], h));
                 Txt(g, (n + 1).ToString(), fp, Color.Black, new RectangleF(cx[0], y, cx[1] - cx[0], h), StringAlignment.Center, StringAlignment.Center, false, 0);
-                var pim = ProductImage(l.Kod);
+                var pim = LineImage(l);
                 if (pim != null) DrawFit(g, pim, new RectangleF(cx[1] + 10, y + 4, cx[2] - cx[1] - 20, h - 8));
                 Txt(g, l.Disp, fp, Color.Black, new RectangleF(cx[2], y, cx[3] - cx[2], h), StringAlignment.Near);
                 Txt(g, desc, fp, Color.Black, new RectangleF(cx[3], y, cx[4] - cx[3], h), StringAlignment.Near);
@@ -161,6 +161,7 @@ namespace TeklifApp.UI
                 double[] vv = { l.List, l.Unit, l.KdvUnit, l.UnitInc, l.Total };
                 for (int i = 0; i < 5; i++) Txt(g, m.Money(vv[i]), fp, Color.Black, new RectangleF(cx[5 + i], y, cx[6 + i] - cx[5 + i], h), StringAlignment.Far, StringAlignment.Center, false, 6);
                 res.Hits.Add(new Hit { R = new RectangleF(cx[4], y, cx[5] - cx[4], h), Id = "q:" + n, Text = Qty(l.Qty) });
+                if (!string.IsNullOrEmpty(l.CustomId)) res.Hits.Add(new Hit { R = new RectangleF(cx[2], y, cx[4] - cx[2], h), Id = "c:" + n, Kind = "custom" });
                 if (internalCols)
                 {
                     string[] iv = { l.Kod, (l.Discount * 100).ToString("0.##", U.TR) + " %", m.Money(l.Mat), m.Money(l.Isc), m.Money(l.Nihai), U.Pct(l.Kar) };
@@ -271,14 +272,15 @@ namespace TeklifApp.UI
                 for (int i = 1; i < 10; i++) if (i != 6 && i != 8 && i != 9 && !noBorders) g.DrawLine(Pens.Black, cx[i], y, cx[i], y + h);
                 if (!noBorders) g.DrawLine(Pens.Black, cx[7], y, cx[7], y + h);
                 Txt(g, (n + 1).ToString(), fp, TextC, new RectangleF(cx[0], y, cx[1] - cx[0], h), StringAlignment.Near, StringAlignment.Center, false, 3);
-                var pim = ProductImage(l.Kod);
+                var pim = LineImage(l);
                 if (pim != null) DrawFit(g, pim, new RectangleF(cx[1] + 4, y + 2, cx[2] - cx[1] - 8, h - 4));
-                Txt(g, l.Kod, fp, Color.Black, new RectangleF(cx[2], y, cx[3] - cx[2], h), StringAlignment.Near);
+                Txt(g, l.Disp, fp, Color.Black, new RectangleF(cx[2], y, cx[3] - cx[2], h), StringAlignment.Near);
                 Txt(g, l.Tanim, fp, Color.Black, new RectangleF(cx[3], y, cx[4] - cx[3], h), StringAlignment.Center);
                 Txt(g, Qty(l.Qty), fp, TextC, new RectangleF(cx[4], y, cx[5] - cx[4], h), StringAlignment.Center, StringAlignment.Center, false, 0);
                 Txt(g, m.Money(l.Unit), fp, Color.Black, new RectangleF(cx[5], y, cx[7] - cx[5], h), StringAlignment.Center, StringAlignment.Center, false, 0);
                 Txt(g, m.Money(l.Total), fp, TextC, new RectangleF(cx[7], y, cx[10] - cx[7], h), StringAlignment.Center, StringAlignment.Center, false, 0);
                 res.Hits.Add(new Hit { R = new RectangleF(cx[4], y, cx[5] - cx[4], h), Id = "q:" + n, Text = Qty(l.Qty) });
+                if (!string.IsNullOrEmpty(l.CustomId)) res.Hits.Add(new Hit { R = new RectangleF(cx[2], y, cx[4] - cx[2], h), Id = "c:" + n, Kind = "custom" });
                 if (internalCols)
                 {
                     string[] iv = { l.Kod, m.Money(l.Mat), m.Money(l.Isc), m.Money(l.Ham), m.Money(l.Yon), m.Money(l.Nak), m.Money(l.Mon), m.Money(l.Nihai),
