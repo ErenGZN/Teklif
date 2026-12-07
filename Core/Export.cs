@@ -239,6 +239,13 @@ namespace TeklifApp.Core
             return path;
         }
 
+        /// <summary>Satırın görseli: ürün için önbellekten, özel ürün için seçilen dosyadan.</summary>
+        static byte[] LineImg(SheetLine l, out string ext)
+        {
+            if (!string.IsNullOrEmpty(l.CustomId)) return ReadFile(l.ImagePath, out ext);
+            return ReadImage(l.Kod, out ext);
+        }
+
         static byte[] ReadImage(string kod, out string ext)
         {
             ext = "jpeg";
@@ -338,7 +345,7 @@ namespace TeklifApp.Core
                 var l = m.Lines[i];
                 setH(row, 60);
                 sh.Set(row, 1, i + 1, XlsxWriter.INT); sh.Set(row, 2, null, XlsxWriter.CELL_C);
-                sh.Set(row, 3, l.Kod, XlsxWriter.CELL_L);
+                sh.Set(row, 3, l.Disp, XlsxWriter.CELL_L);
                 sh.Set(row, 4, l.Tanim + (string.IsNullOrEmpty(l.Aciklama) ? "" : " ------- " + l.Aciklama), XlsxWriter.CELL_L);
                 sh.Set(row, 5, l.Qty, XlsxWriter.INT); sh.Set(row, 6, l.Material, XlsxWriter.CELL_C); sh.Set(row, 7, l.ProductGroup, XlsxWriter.CELL_C);
                 // I: liste fiyatı (girdi)  |  J: iskontolu = liste x (1 - iskonto)  |  K: toplam = miktar x iskontolu
@@ -353,7 +360,7 @@ namespace TeklifApp.Core
                 sh.Set(row, 16, new XF("(O" + row + "+P" + row + ")*(1+IFERROR(VLOOKUP(V" + row + "," + rateRange + ",5,FALSE),0))", l.Nihai), XlsxWriter.MONEY);
                 sh.Set(row, 17, new XF("IF(Q" + row + "=0,0,K" + row + "/Q" + row + "-1)", l.Kar), XlsxWriter.PCT);
                 sh.Set(row, 19, um, XlsxWriter.MONEY); sh.Set(row, 20, ui, XlsxWriter.MONEY); sh.Set(row, 21, l.Kategori, XlsxWriter.CELL_C);
-                string ext; var d = ReadImage(l.Kod, out ext);
+                string ext; var d = LineImg(l, out ext);
                 AddImage(sh, d, ext, px[2] + 20, ry[row] + 4, px[3] - px[2] - 40, 60 * 96 / 72 - 8);
             }
             // toplamlar
@@ -449,9 +456,9 @@ namespace TeklifApp.Core
             int n = 0;
             foreach (var l in m.Lines)
             {
-                string ext; var d = ReadImage(l.Kod, out ext);
+                string ext; var d = LineImg(l, out ext);
                 if (d == null) continue;
-                File.WriteAllBytes(Path.Combine(dir, SafeName(l.Kod) + (ext == "png" ? ".png" : ".jpg")), d);
+                File.WriteAllBytes(Path.Combine(dir, SafeName(l.Disp) + (ext == "png" ? ".png" : ".jpg")), d);
                 n++;
             }
             return dir + "|" + n;
