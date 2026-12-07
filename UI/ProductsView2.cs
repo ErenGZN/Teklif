@@ -66,6 +66,7 @@ namespace TeklifApp.UI
             top.Controls.Add(chkOnly);
             top.Controls.Add(Theme.MakeButton("Sonraki seçili ▶", (s, e) => NextSelected(), true));
             top.Controls.Add(Theme.MakeButton("Seçimleri temizle", (s, e) => ClearSelection(), true));
+            var bCust = Theme.MakeButton("➕ Özel Ürün Ekle", (s, e) => CustomItemDialog.AddNew(this)); top.Controls.Add(bCust);
             btnUpdate = Theme.MakeButton("⟳ Veri Güncelle", async (s, e) => await RunJob("Urunler")); top.Controls.Add(btnUpdate);
             btnKur = Theme.MakeButton("💱 Kur Güncelle", async (s, e) => await RunJob("Kurlar")); top.Controls.Add(btnKur);
             bCols = Theme.MakeButton("⚙ Sütun Ayarları", (s, e) => new SourceConfigDialog("Urunler").ShowDialog(this), true); bCols.Visible = App.Unlocked; top.Controls.Add(bCols);
@@ -261,7 +262,7 @@ namespace TeklifApp.UI
         void ClearSelection()
         {
             if (MessageBox.Show("Teklif için seçilen tüm ürünler temizlensin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            App.Offer.Lines.Clear(); App.SaveOffer(); lastJump = -1; RebuildView(); App.Raise("offer");
+            App.Offer.Lines.Clear(); App.Offer.Custom.Clear(); App.SaveOffer(); lastJump = -1; RebuildView(); App.Raise("offer");
         }
 
         async System.Threading.Tasks.Task RunJob(string job)
