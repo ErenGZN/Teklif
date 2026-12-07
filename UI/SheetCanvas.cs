@@ -35,6 +35,8 @@ namespace TeklifApp.UI
         /// <summary>(hit id, yeni metin)</summary>
         public event Action<string, string> Edited;
         public event Action FooterClicked;
+        /// <summary>Özel ürün satırına tıklandı (satır indeksi).</summary>
+        public event Action<int> CustomClicked;
 
         public SheetCanvas()
         {
@@ -47,7 +49,7 @@ namespace TeklifApp.UI
             {
                 if (!editable) { surf.Cursor = Cursors.Default; return; }
                 var h = HitAt(e.Location);
-                surf.Cursor = h != null ? Cursors.IBeam : Cursors.Default;
+                surf.Cursor = h == null ? Cursors.Default : (h.Kind == "custom" ? Cursors.Hand : Cursors.IBeam);
             };
             ImageService.Loaded += OnImg;
             Disposed += (s, e) => ImageService.Loaded -= OnImg;
@@ -96,6 +98,7 @@ namespace TeklifApp.UI
             var h = HitAt(e.Location);
             if (h == null) { CloseEditor(true); return; }
             if (h.Kind == "footer") { FooterClicked?.Invoke(); return; }
+            if (h.Kind == "custom") { int ci; if (int.TryParse(h.Id.Substring(2), out ci)) CustomClicked?.Invoke(ci); return; }
             OpenEditor(h);
         }
 
