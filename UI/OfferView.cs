@@ -27,6 +27,7 @@ namespace TeklifApp.UI
             Dock = DockStyle.Fill;
             var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 6, 8, 4), Tag = "panel" };
             bar.Controls.Add(Theme.MakeButton("💾  Teklifi Kaydet", (s, e) => SaveOffer()));
+            bar.Controls.Add(Theme.MakeButton("➕  Özel Ürün Ekle", (s, e) => CustomItemDialog.AddNew(this)));
             bar.Controls.Add(Theme.MakeButton("📄  PDF'e Kaydet", async (s, e) => await Do(() => OfferExport.Pdf(SheetModel.FromLive()), "PDF"), true));
             bar.Controls.Add(Theme.MakeButton("📊  Excel'e Aktar", async (s, e) => await Do(() => OfferExport.Excel(SheetModel.FromLive()), "Excel"), true));
             bar.Controls.Add(Theme.MakeButton("🖼  Görselleri Kaydet", (s, e) => SaveImages(), true));
@@ -46,6 +47,7 @@ namespace TeklifApp.UI
             canvas = new SheetCanvas();
             canvas.Edited += Canvas_Edited;
             canvas.FooterClicked += EditFooter;
+            canvas.CustomClicked += idx => EditCustom(idx);
             Controls.Add(canvas);
             Controls.Add(bar);
 
@@ -102,7 +104,9 @@ namespace TeklifApp.UI
                 string[] p = id.Split(':'); int i;
                 if (p.Length == 2 && int.TryParse(p[1], out i) && i >= 0 && i < m.Lines.Count)
                 {
-                    var st = o.Lines[m.Lines[i].Kod].Get(m.Lines[i].GrupIdx);     // aynı ürünün farklı grup satırları ayrı veri tutar
+                    var ln = m.Lines[i];
+                    LineData st = !string.IsNullOrEmpty(ln.CustomId) ? (LineData)o.Custom.FirstOrDefault(c => c.Id == ln.CustomId) : o.Lines[ln.Kod].Get(ln.GrupIdx);
+                    if (st == null) return;     // aynı ürünün farklı grup satırları ayrı veri tutar
                     if (p[0] == "q") st.Qty = U.TryNum(text, out d) && d >= 0 ? d : 1;
                     else if (p[0] == "m") st.Material = text;
                     else if (p[0] == "g") st.ProductGroup = text;
@@ -166,6 +170,16 @@ namespace TeklifApp.UI
             catch (Exception ex) { Cursor = Cursors.Default; MessageBox.Show(ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
 
+        /// <summary>Özel ürün satırına (kod/tanım alanı) tıklayınca düzenleme/silme penceresi açılır.</summary>
+        void EditCustom(int idx)
+        {
+            var m = SheetModel.FromLive();
+            if (idx < 0 || idx >= m.Lines.Count) return;
+            string id = m.Lines[idx].CustomId;
+            var item = App.Offer.Custom.FirstOrDefault(c => c.Id == id);
+            if (item != null) CustomItemDialog.Edit(this, item);
+        }
+
         async void SaveDocs()
         {
             var m = SheetModel.FromLive();
@@ -192,7 +206,7 @@ namespace TeklifApp.UI
         void ClearAll()
         {
             if (MessageBox.Show("Teklif için seçilen tüm ürünler ve girilen bilgiler temizlensin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            App.Offer.Lines.Clear(); App.Offer.EditingId = null;
+            App.Offer.Lines.Clear(); App.Offer.Custom.Clear(); App.Offer.EditingId = null;
             App.Offer.ProjeAdi = App.Offer.ProjeNo = App.Offer.Musteri = App.Offer.Yetkili = App.Offer.MusteriTel = App.Offer.MusteriEposta = "";
             App.Offer.Notes.Clear(); App.Offer.Report = ""; App.Offer.SshDiscount = 0;
             App.SaveOffer(); App.Raise("offer");
