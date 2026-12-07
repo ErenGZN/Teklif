@@ -79,6 +79,11 @@ namespace TeklifApp.UI
                 "Ayarlar > Veri Kaynakları'nda her kaynak için biçim seçilir. Excel/CSV: sütun harfi. XML: kayıt yolu + her alan için XPath (örn. Code, @id, Prices/Price[@type='list']). JSON: kayıt yolu + alan yolu (örn. data.products, price.list).",
                 "🔍 Önizle ilk kayıtları alan eşleşmeleriyle gösterir; 📄 Örnek kayıt kaynağın ham yapısını gösterir — hangi yolu yazacağınızı buradan görürsünüz. API anahtarı gereken kaynaklar için HTTP başlığı eklenebilir.");
 
+            Card("➕", "Özel ürün ekleme", Color.FromArgb(247, 150, 70),
+                "Ürünler listesinde olmayan bir ürünü teklife eklemek için Teklif veya Ürünler sekmesindeki \"➕ Özel Ürün Ekle\" butonunu kullanın.",
+                "Ürün kodu, tanım, fiyat, malzeme ve işçilik maliyeti, adet ve görsel elle girilir; fiyat ve maliyetler seçtiğiniz para biriminde yazılır ve kur değişince otomatik çevrilir. İstediğiniz kadar özel ürün eklenebilir.",
+                "Teklifte özel ürünün kod/tanım alanına tıklayınca düzenleyebilir veya silebilirsiniz. Özel ürünler yalnızca o teklife aittir, Ürünler listesine kaydedilmez; teklif kaydedilince Tekliflerim'de birlikte saklanır.");
+
             Card("⏰", "Görevler (otomatik güncelleme)", Color.FromArgb(192, 80, 77),
                 "Ayarlar > Görevler: hangi verinin hangi aralıkta (dakika, saat, gün, hafta, ay) güncelleneceğini seçin ve \"Uygula\"ya basın.",
                 "Görevler Windows Görev Zamanlayıcı'ya kaydedilir; uygulama kapalı olsa bile arka planda çalışır (bilgisayarda oturumunuz açıkken). Sonuçlar Ayarlar > Görevler'deki günlükte görünür.");
@@ -142,6 +147,11 @@ namespace TeklifApp.UI
             Card("🔌", "Veri kaynakları: Excel, XML, JSON, CSV", Color.FromArgb(31, 111, 139),
                 "Ayarlar > Veri Kaynakları'nda her kaynak için biçim seçilir. Excel/CSV: sütun harfi. XML: kayıt yolu + her alan için XPath (örn. Code, @id, Prices/Price[@type='list']). JSON: kayıt yolu + alan yolu (örn. data.products, price.list).",
                 "🔍 Önizle ilk kayıtları alan eşleşmeleriyle gösterir; 📄 Örnek kayıt kaynağın ham yapısını gösterir — hangi yolu yazacağınızı buradan görürsünüz. API anahtarı gereken kaynaklar için HTTP başlığı eklenebilir.");
+
+            Card("➕", "Özel ürün ekleme", Color.FromArgb(247, 150, 70),
+                "Ürünler listesinde olmayan bir ürünü teklife eklemek için Teklif veya Ürünler sekmesindeki \"➕ Özel Ürün Ekle\" butonunu kullanın.",
+                "Ürün kodu, tanım, fiyat, malzeme ve işçilik maliyeti, adet ve görsel elle girilir; fiyat ve maliyetler seçtiğiniz para biriminde yazılır ve kur değişince otomatik çevrilir. İstediğiniz kadar özel ürün eklenebilir.",
+                "Teklifte özel ürünün kod/tanım alanına tıklayınca düzenleyebilir veya silebilirsiniz. Özel ürünler yalnızca o teklife aittir, Ürünler listesine kaydedilmez; teklif kaydedilince Tekliflerim'de birlikte saklanır.");
 
             Card("🗂", "Tekliflerim ve Kurlar", Color.FromArgb(128, 100, 162),
                 "Tekliflerim: kaydedilen teklifler, kayıt anındaki fiyat ve maliyetleriyle listelenir; tıklayınca Teklif görünümüyle açılır. Düzenle / Sil / PDF / Excel işlemleri buradadır. Her formun teklifleri ayrı tutulur.",
