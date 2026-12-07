@@ -57,7 +57,7 @@ namespace TeklifApp.Core
         /// <summary>Küçük resmi döndürür; henüz yoksa null döner ve arka planda yüklemeyi başlatır.</summary>
         public static Image Get(string kod, int maxH)
         {
-            if (string.IsNullOrEmpty(kod)) return null;
+            if (string.IsNullOrEmpty(kod) || kod.StartsWith(CustomItem.Prefix)) return null;
             string key = kod + "|" + maxH;
             Image im;
             if (mem.TryGetValue(key, out im)) return im;
@@ -69,6 +69,7 @@ namespace TeklifApp.Core
 
         static async Task<bool> EnsureFile(string kod)
         {
+            if (kod.StartsWith(CustomItem.Prefix)) return true;      // özel ürünün görseli yerel dosyadır
             string path = CachePath(kod);
             if (File.Exists(path) && new FileInfo(path).Length > 0) return true;
             try
