@@ -170,16 +170,59 @@ namespace TeklifApp.Core
             return n + (form == "Kurumsal" ? " Kurumsal Satış Formu" : form == "Online" ? " Online Satış Formu" : " SSH Formu");
         }
 
+        /// <summary>Bu bilgisayara özel genel tercihler (son kullanılan form, ekran ölçekleme).</summary>
+        class LocalGlobal
+        {
+            public string ActiveForm { get; set; } = "Kurumsal";
+            public string DpiMode { get; set; } = "Sabit";
+        }
+
+        /// <summary>Paylaşılan settings.json'ın son değişiklik zamanı: başka bilgisayar ayarı değiştirirse fark edilir.</summary>
+        public static DateTime SettingsStamp;
+
         static void LoadGlobal()
         {
+            Global = new GlobalSettings();
             try { if (File.Exists(Paths.GlobalFile)) Global = JsonSerializer.Deserialize<GlobalSettings>(File.ReadAllText(Paths.GlobalFile, Encoding.UTF8)) ?? new GlobalSettings(); }
             catch { Global = new GlobalSettings(); }
+            try
+            {
+                if (File.Exists(Paths.LocalFile))
+                {
+                    var l = JsonSerializer.Deserialize<LocalGlobal>(File.ReadAllText(Paths.LocalFile, Encoding.UTF8));
+                    if (l != null) { Global.ActiveForm = l.ActiveForm; Global.DpiMode = l.DpiMode; }
+                }
+            }
+            catch { }
             if (Array.IndexOf(Forms, Global.ActiveForm) < 0) Global.ActiveForm = "Kurumsal";
         }
 
         public static void SaveGlobal()
         {
-            try { File.WriteAllText(Paths.GlobalFile, JsonSerializer.Serialize(Global), Encoding.UTF8); } catch { }
+            try { File.WriteAllText(Paths.LocalFile, JsonSerializer.Serialize(new LocalGlobal { ActiveForm = Global.ActiveForm, DpiMode = Global.DpiMode }), Encoding.UTF8); } catch { }
+            try { File.WriteAllText(Paths.GlobalFile, JsonSerializer.Serialize(new GlobalSettings { AppName = Global.AppName }), Encoding.UTF8); } catch { }
+        }
+
+        /// <summary>
+        /// Ağdaki başka bir bilgisayar ayarları veya kayıtlı teklifleri değiştirdiyse bu bilgisayara yansıtır (MainForm zamanlayıcısı çağırır).
+        /// Para birimi ve tema gibi kullanıcıya özel tercihler korunur.
+        /// </summary>
+        public static void CheckExternal()
+        {
+            try
+            {
+                var t = File.GetLastWriteTimeUtc(Paths.SettingsFile);
+                if (t != SettingsStamp)
+                {
+                    SettingsStamp = t;
+                    var n = AppSettings.Load(Form);
+                    n.AppName = Global.AppName;
+                    Settings = n;
+                    Raise("settings");
+                }
+                if (Archive.RefreshIfChanged()) Raise("archive");
+            }
+            catch { }
         }
 
         static void LoadProfile(string form)
@@ -188,6 +231,7 @@ namespace TeklifApp.Core
             Settings = AppSettings.Load(form);
             if (string.IsNullOrWhiteSpace(Global.AppName)) { Global.AppName = Settings.AppName; SaveGlobal(); }   // ilk açılış: mevcut ad korunur
             Settings.AppName = Global.AppName;
+            try { SettingsStamp = File.GetLastWriteTimeUtc(Paths.SettingsFile); } catch { }
             Offer = OfferState.Load();
             Store.Load();
             Archive.Load();
@@ -354,7 +398,7 @@ namespace TeklifApp.Core
             }
             else if (App.IsOnline)
             {   // G = liste (KDV hariç) = satış fiyatı / 1,1 ; H = G x (1-iskonto) ; I = H x KDV ; J = H + I ; K = J x adet (KDV dahil)
-                ol.List = p.Fiyat[0] / rate / 1.1; ol.Unit = ol.List * (1 - d.Discount);
+                ol.List = Calc.ListPrice(p, 0, cur, rate) / 1.1; ol.Unit = ol.List * (1 - d.Discount);
                 ol.KdvUnit = ol.Unit * s.Kdv; ol.UnitInc = ol.Unit + ol.KdvUnit; ol.Total = ol.UnitInc * d.Qty;
                 ol.Mat = (p.Mal ?? 0) / rate * d.Qty; ol.Isc = (p.Isc ?? 0) / rate * d.Qty;
                 ol.Nihai = (ol.Mat + ol.Isc) * (1 + s.Faaliyet + s.Nakliye);
