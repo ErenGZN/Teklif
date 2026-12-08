@@ -84,6 +84,14 @@ namespace TeklifApp.UI
                 "Ürün kodu, tanım, fiyat, malzeme ve işçilik maliyeti, adet ve görsel elle girilir; fiyat ve maliyetler seçtiğiniz para biriminde yazılır ve kur değişince otomatik çevrilir. İstediğiniz kadar özel ürün eklenebilir.",
                 "Teklifte özel ürünün kod/tanım alanına tıklayınca düzenleyebilir veya silebilirsiniz. Özel ürünler yalnızca o teklife aittir, Ürünler listesine kaydedilmez; teklif kaydedilince Tekliflerim'de birlikte saklanır.");
 
+            Card("💲", "$ ve € fiyat listeleri", Color.FromArgb(46, 125, 84),
+                "Ayarlar > Veri Kaynakları'nda \"Ürünler — $ Fiyat Listesi\" ve \"Ürünler — € Fiyat Listesi\" kaynakları tanımlanabilir (bağlantı + ürün kodu ve fiyat sütunları, tıpkı ₺ listesi gibi).",
+                "Ürünler sekmesinde $ seçilince ürünün $ listesindeki fiyatı, € seçilince € listesindeki fiyatı gelir. Malzeme, işçilik ve nihai maliyet her zaman günlük kurla hesaplanır. Liste tanımlı değilse veya ürün listede yoksa ₺ fiyatı günlük kurla çevrilir.");
+
+            Card("🌐", "Ağda ortak kullanım", Color.FromArgb(31, 111, 139),
+                "Ayarlar > Genel > Ortak veri klasörü: ağdaki bir klasör (örn. \\\\sunucu\\TeklifVeri) seçilir. Ayarlar, ürün/kur/maliyet verileri ve kayıtlı teklifler bu klasörde tutulur; uygulama ağda ortak bir yerden çalıştırılıyorsa tüm bilgisayarlar aynı verileri otomatik görür.",
+                "Aynı anda birden fazla bilgisayar kullanabilir: kayıtlar sırayla ve birbirini ezmeden yazılır, başka bilgisayarın değişiklikleri birkaç saniye içinde ekrana yansır. Çalışılan teklif, para birimi ve tema her bilgisayara özeldir.");
+
             Card("⏰", "Görevler (otomatik güncelleme)", Color.FromArgb(192, 80, 77),
                 "Ayarlar > Görevler: hangi verinin hangi aralıkta (dakika, saat, gün, hafta, ay) güncelleneceğini seçin ve \"Uygula\"ya basın.",
                 "Görevler Windows Görev Zamanlayıcı'ya kaydedilir; uygulama kapalı olsa bile arka planda çalışır (bilgisayarda oturumunuz açıkken). Sonuçlar Ayarlar > Görevler'deki günlükte görünür.");
@@ -152,6 +160,14 @@ namespace TeklifApp.UI
                 "Ürünler listesinde olmayan bir ürünü teklife eklemek için Teklif veya Ürünler sekmesindeki \"➕ Özel Ürün Ekle\" butonunu kullanın.",
                 "Ürün kodu, tanım, fiyat, malzeme ve işçilik maliyeti, adet ve görsel elle girilir; fiyat ve maliyetler seçtiğiniz para biriminde yazılır ve kur değişince otomatik çevrilir. İstediğiniz kadar özel ürün eklenebilir.",
                 "Teklifte özel ürünün kod/tanım alanına tıklayınca düzenleyebilir veya silebilirsiniz. Özel ürünler yalnızca o teklife aittir, Ürünler listesine kaydedilmez; teklif kaydedilince Tekliflerim'de birlikte saklanır.");
+
+            Card("💲", "$ ve € fiyat listeleri", Color.FromArgb(46, 125, 84),
+                "Ayarlar > Veri Kaynakları'nda \"Ürünler — $ Fiyat Listesi\" ve \"Ürünler — € Fiyat Listesi\" kaynakları tanımlanabilir (bağlantı + ürün kodu ve fiyat sütunları, tıpkı ₺ listesi gibi).",
+                "Ürünler sekmesinde $ seçilince ürünün $ listesindeki fiyatı, € seçilince € listesindeki fiyatı gelir. Malzeme, işçilik ve nihai maliyet her zaman günlük kurla hesaplanır. Liste tanımlı değilse veya ürün listede yoksa ₺ fiyatı günlük kurla çevrilir.");
+
+            Card("🌐", "Ağda ortak kullanım", Color.FromArgb(31, 111, 139),
+                "Ayarlar > Genel > Ortak veri klasörü: ağdaki bir klasör (örn. \\\\sunucu\\TeklifVeri) seçilir. Ayarlar, ürün/kur/maliyet verileri ve kayıtlı teklifler bu klasörde tutulur; uygulama ağda ortak bir yerden çalıştırılıyorsa tüm bilgisayarlar aynı verileri otomatik görür.",
+                "Aynı anda birden fazla bilgisayar kullanabilir: kayıtlar sırayla ve birbirini ezmeden yazılır, başka bilgisayarın değişiklikleri birkaç saniye içinde ekrana yansır. Çalışılan teklif, para birimi ve tema her bilgisayara özeldir.");
 
             Card("🗂", "Tekliflerim ve Kurlar", Color.FromArgb(128, 100, 162),
                 "Tekliflerim: kaydedilen teklifler, kayıt anındaki fiyat ve maliyetleriyle listelenir; tıklayınca Teklif görünümüyle açılır. Düzenle / Sil / PDF / Excel işlemleri buradadır. Her formun teklifleri ayrı tutulur.",
