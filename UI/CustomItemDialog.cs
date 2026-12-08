@@ -44,7 +44,7 @@ namespace TeklifApp.UI
                 if (d.Deleted)
                 {
                     if (idx >= 0) App.Offer.Custom.RemoveAt(idx);
-                    try { if (!string.IsNullOrEmpty(original.ImagePath) && original.ImagePath.StartsWith(ImgDir)) File.Delete(original.ImagePath); } catch { }
+                    try { string fp = Paths.Res(original.ImagePath); if (!string.IsNullOrEmpty(fp) && fp.StartsWith(ImgDir, StringComparison.OrdinalIgnoreCase)) File.Delete(fp); } catch { }
                     App.SaveOffer(); App.Raise("offer");
                 }
                 else if (r == DialogResult.OK && idx >= 0)
@@ -133,8 +133,9 @@ namespace TeklifApp.UI
             try
             {
                 if (pic.Image != null) { var old = pic.Image; pic.Image = null; old.Dispose(); }
-                if (!string.IsNullOrEmpty(imgPath) && File.Exists(imgPath))
-                    using (var ms = new MemoryStream(File.ReadAllBytes(imgPath))) pic.Image = new Bitmap(Image.FromStream(ms));
+                string full = Paths.Res(imgPath);
+                if (!string.IsNullOrEmpty(full) && File.Exists(full))
+                    using (var ms = new MemoryStream(File.ReadAllBytes(full))) pic.Image = new Bitmap(Image.FromStream(ms));
             }
             catch { }
         }
@@ -168,12 +169,12 @@ namespace TeklifApp.UI
             try
             {
                 if (string.IsNullOrEmpty(imgPath)) item.ImagePath = "";
-                else if (!imgPath.StartsWith(ImgDir, StringComparison.OrdinalIgnoreCase))
+                else if (Path.IsPathRooted(imgPath) && !imgPath.StartsWith(ImgDir, StringComparison.OrdinalIgnoreCase))
                 {
                     Directory.CreateDirectory(ImgDir);
-                    string dest = Path.Combine(ImgDir, item.Id + Path.GetExtension(imgPath).ToLowerInvariant());
-                    File.Copy(imgPath, dest, true);
-                    item.ImagePath = dest;
+                    string fname = item.Id + Path.GetExtension(imgPath).ToLowerInvariant();
+                    File.Copy(imgPath, Path.Combine(ImgDir, fname), true);
+                    item.ImagePath = "CustomImages/" + fname;       // göreli yol: başka bilgisayarlarda da çalışır
                 }
                 else item.ImagePath = imgPath;
             }
