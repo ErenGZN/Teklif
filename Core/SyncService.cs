@@ -16,6 +16,8 @@ namespace TeklifApp.Core
     /// </summary>
     public static class SyncService
     {
+        /// <summary>Güncelleme sırasında oluşan, işi durdurmayan uyarılar (örn. $ fiyat listesi alınamadı).</summary>
+        public static readonly List<string> Warn = new List<string>();
         static readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
         public static volatile bool Busy;
 
@@ -39,6 +41,8 @@ namespace TeklifApp.Core
                 case "Calisma": return "Çalışma Dosyası";
                 case "Urunler": return "Ürünler";
                 case "Kurlar": return "Kurlar";
+                case "Urunler_USD": return "Ürünler — $ Fiyat Listesi";
+                case "Urunler_EUR": return "Ürünler — € Fiyat Listesi";
                 default: return "Tüm veriler";
             }
         }
@@ -65,6 +69,7 @@ namespace TeklifApp.Core
                         bool ch = await RunOne(j, say, ct).ConfigureAwait(false);
                         log.Add(JobTitle(j) + ": " + (ch ? "güncellendi" : "değişiklik yok"));
                         if (ch) changed.Add(j);
+                        lock (Warn) { foreach (var w in Warn) log.Add("  Uyarı: " + w); Warn.Clear(); }
                     }
                     catch (Exception ex)
                     {
@@ -272,6 +277,55 @@ namespace TeklifApp.Core
         }
 
         // ------------------------------ ÜRÜNLER ------------------------------
+        /// <summary>
+        /// İsteğe bağlı $ ve € fiyat listeleri (Urunler_USD / Urunler_EUR kaynakları). Ürün koduyla eşleşen fiyatlar
+        /// ürüne işlenir; liste yoksa veya ürün listede yoksa fiyat ₺ listesinden günlük kurla çevrilir.
+        /// </summary>
+        static async Task ApplyCurrencyLists(List<UrunRow> list, StringBuilder sb, Action<string> say, CancellationToken ct)
+        {
+            foreach (var cur in new[] { "USD", "EUR" })
+            {
+                string key = "Urunler_" + cur;
+                if (!App.Settings.Sources.ContainsKey(key)) continue;
+                var cfg = Eff(App.Settings.Src(key));
+                if (string.IsNullOrWhiteSpace(cfg.Url)) continue;
+                try
+                {
+                    var rows = await ReadSource(cfg, cfg.DataStartRow, say, ct).ConfigureAwait(false);
+                    var kc = cfg.Columns.FirstOrDefault(c => c.Key == "kod");
+                    if (kc == null) throw new Exception("'Ürün kodu' sütunu tanımlı değil.");
+                    int n = App.IsKurumsal ? Math.Max(1, App.Settings.Groups.Count) : 1;
+                    var map = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var r in rows)
+                    {
+                        string kod = U.Clean(Cell(r, kc.Letter));
+                        if (kod == "" || map.ContainsKey(kod)) continue;
+                        var arr = new double[n];
+                        for (int g = 0; g < n; g++)
+                        {
+                            string pk = App.IsKurumsal && g < App.Settings.Groups.Count ? App.Settings.Groups[g].PriceKey : "fiyat0";
+                            var cm = cfg.Columns.FirstOrDefault(c => c.Key == pk);
+                            arr[g] = cm == null ? 0 : U.Num(Cell(r, cm.Letter));
+                        }
+                        map[kod] = arr;
+                    }
+                    int matched = 0;
+                    foreach (var u in list)
+                    {
+                        double[] a;
+                        if (map.TryGetValue(u.Kod, out a)) { if (cur == "USD") u.FiyatUsd = a; else u.FiyatEur = a; matched++; }
+                    }
+                    if (matched == 0) Warn.Add((cur == "USD" ? "$" : "€") + " fiyat listesindeki hiçbir ürün koduyla eşleşme yok; ₺ listesi kurla çevrilecek. Kod sütununu kontrol edin.");
+                }
+                catch (Exception ex) { Warn.Add((cur == "USD" ? "$" : "€") + " fiyat listesi alınamadı: " + ex.Message + " (₺ listesi kurla çevrilecek)"); }
+            }
+            foreach (var u in list)
+            {
+                if (u.FiyatUsd != null) sb.Append("U").Append(string.Join(";", u.FiyatUsd.Select(x => x.ToString("R", U.INV)))).Append('\n');
+                if (u.FiyatEur != null) sb.Append("E").Append(string.Join(";", u.FiyatEur.Select(x => x.ToString("R", U.INV)))).Append('\n');
+            }
+        }
+
         static async Task<bool> SyncUrunlerOther(Action<string> say, CancellationToken ct)
         {
             var cfg = Eff(App.Settings.Src("Urunler"));
@@ -296,6 +350,7 @@ namespace TeklifApp.Core
                 sb.Append(u.Kod).Append('|').Append(u.Kod2).Append('|').Append(u.Tanim).Append('|').Append(u.Renk).Append('|').Append(u.Kategori).Append('|')
                   .Append(u.Fiyat[0].ToString("R", U.INV)).Append('|').Append((u.Mal ?? 0).ToString("R", U.INV)).Append('|').Append((u.Isc ?? 0).ToString("R", U.INV)).Append('\n');
             }
+            await ApplyCurrencyLists(list, sb, say, ct).ConfigureAwait(false);
             string h = Sha(sb);
             if (Store.Hashes.TryGetValue("Urunler", out var old) && old == h && Store.Urunler.Count == list.Count) return false;
             lock (Store.Lock) { Store.Urunler = list; Store.Hashes["Urunler"] = h; }
@@ -336,6 +391,7 @@ namespace TeklifApp.Core
                 sb.Append(u.Kod).Append('|').Append(u.Tanim).Append('|').Append(u.G).Append('|').Append(u.D).Append('|').Append(u.Y)
                   .Append('|').Append(u.Aciklama).Append('|').Append(string.Join(";", u.Fiyat.Select(x => x.ToString("R", U.INV)))).Append('\n');
             }
+            await ApplyCurrencyLists(list, sb, say, ct).ConfigureAwait(false);
             string h = Sha(sb);
             if (Store.Hashes.TryGetValue("Urunler", out var old) && old == h && Store.Urunler.Count == list.Count) return false;
             lock (Store.Lock) { Store.Urunler = list; Store.Hashes["Urunler"] = h; }
