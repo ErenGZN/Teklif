@@ -44,6 +44,8 @@ namespace TeklifApp.Core
         public string Kategori { get; set; } = "";
         public string Kod2 { get; set; } = "";         // Online: görünen ürün kodu (No); boşsa Kod
         public string Renk { get; set; } = "";         // Online: renk
+        public double[] FiyatUsd { get; set; }         // isteğe bağlı $ fiyat listesi (grup sırasına göre); yoksa ₺ listesi kurla çevrilir
+        public double[] FiyatEur { get; set; }         // isteğe bağlı € fiyat listesi
         public double? Mal { get; set; }               // Online/SSH: malzeme maliyeti (TL)
         public double? Isc { get; set; }               // Online/SSH: işçilik maliyeti (TL)
         [System.Text.Json.Serialization.JsonIgnore] public string Disp => string.IsNullOrEmpty(Kod2) ? Kod : Kod2;
@@ -79,24 +81,27 @@ namespace TeklifApp.Core
 
         static void SaveJson<T>(string name, T obj)
         {
-            string tmp = F(name) + ".tmp";
+            string tmp = F(name) + "." + Environment.MachineName + ".tmp";
             using (var fs = File.Create(tmp))
             using (var gz = new GZipStream(fs, CompressionLevel.Fastest))
                 JsonSerializer.Serialize(gz, obj);
-            if (File.Exists(F(name))) File.Delete(F(name));
-            File.Move(tmp, F(name));
+            File.Move(tmp, F(name), true);       // okuyan bilgisayar yarım dosya görmesin diye tek adımda değiştirilir
         }
 
         static T LoadJson<T>(string name) where T : class
         {
-            try
+            if (!File.Exists(F(name))) return null;
+            for (int i = 0; i < 4; i++)
             {
-                if (!File.Exists(F(name))) return null;
-                using (var fs = File.OpenRead(F(name)))
-                using (var gz = new GZipStream(fs, CompressionMode.Decompress))
-                    return JsonSerializer.Deserialize<T>(gz);
+                try
+                {
+                    using (var fs = new FileStream(F(name), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    using (var gz = new GZipStream(fs, CompressionMode.Decompress))
+                        return JsonSerializer.Deserialize<T>(gz);
+                }
+                catch { System.Threading.Thread.Sleep(200); }     // başka bilgisayar yazıyor olabilir: kısa bekleyip tekrar dene
             }
-            catch { return null; }
+            return null;
         }
 
         public static void Load()
@@ -117,23 +122,18 @@ namespace TeklifApp.Core
         {
             lock (Lock)
             {
-                using (var m = new Mutex(false, "TeklifApp.StoreWrite"))
+                using (FileLock.Acquire(Path.Combine(Paths.Data, "store.lock"), 15000))     // ağdaki diğer bilgisayarlarla sıralı yazma
                 {
-                    try { m.WaitOne(15000); } catch (AbandonedMutexException) { }
-                    try
+                    switch (table)
                     {
-                        switch (table)
-                        {
-                            case "Maliyet": SaveJson("maliyet", Maliyet); break;
-                            case "Maliyetler": SaveJson("maliyetler", Maliyetler); break;
-                            case "Calisma": SaveJson("calisma", Calisma); break;
-                            case "Urunler": SaveJson("urunler", Urunler); break;
-                            case "Kurlar": SaveJson("kurlar", Kurlar); break;
-                        }
-                        SaveJson("hashes", Hashes);
-                        File.WriteAllText(Paths.StampFile, DateTime.Now.Ticks.ToString());
+                        case "Maliyet": SaveJson("maliyet", Maliyet); break;
+                        case "Maliyetler": SaveJson("maliyetler", Maliyetler); break;
+                        case "Calisma": SaveJson("calisma", Calisma); break;
+                        case "Urunler": SaveJson("urunler", Urunler); break;
+                        case "Kurlar": SaveJson("kurlar", Kurlar); break;
                     }
-                    finally { try { m.ReleaseMutex(); } catch { } }
+                    SaveJson("hashes", Hashes);
+                    File.WriteAllText(Paths.StampFile, DateTime.Now.Ticks.ToString());
                 }
             }
         }
@@ -315,12 +315,31 @@ namespace TeklifApp.Core
 
     public static class Calc
     {
+        /// <summary>
+        /// Seçili para birimindeki liste fiyatı. $ veya € seçiliyse ve o ürün için ayrı $/€ fiyat listesi varsa o fiyat kullanılır;
+        /// yoksa ₺ liste fiyatı günlük kurla çevrilir.
+        /// </summary>
+        public static double ListPrice(UrunRow p, int g, string cur, double rate)
+        {
+            double[] arr = cur == "USD" ? p.FiyatUsd : cur == "EUR" ? p.FiyatEur : null;
+            if (arr != null && g >= 0 && g < arr.Length && arr[g] > 0) return arr[g];
+            return g >= 0 && g < p.Fiyat.Length ? p.Fiyat[g] / rate : 0;
+        }
+
+        /// <summary>Seçili para birimi için ayrı fiyat listesi yüklü mü?</summary>
+        public static bool HasList(string cur)
+        {
+            foreach (var u in Store.Urunler)
+                if ((cur == "USD" && u.FiyatUsd != null) || (cur == "EUR" && u.FiyatEur != null)) return true;
+            return false;
+        }
+
         /// <summary>Ürünler sekmesindeki bir ürünün belirli fiyat grubundaki değerlerini seçili kura göre hesaplar.</summary>
         public static CostInfo Product(UrunRow p, int g, string cur, double rate)
         {
             var s = App.Settings;
             var ci = new CostInfo();
-            ci.Price = g < p.Fiyat.Length ? p.Fiyat[g] / rate : 0;
+            ci.Price = ListPrice(p, g, cur, rate);
 
             int ci2 = Store.CalIndexOf(p.Kod);
             if (ci2 >= 0 && ci2 < Store.Calisma.Vals.Count)
