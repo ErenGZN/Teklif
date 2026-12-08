@@ -75,13 +75,14 @@ namespace TeklifApp.UI
             Open(tabs[0]);
             AdjustTopBar();
 
-            stampTimer = new System.Windows.Forms.Timer { Interval = 15000 };
-            stampTimer.Tick += (s, e) => CheckStamp();
+            stampTimer = new System.Windows.Forms.Timer { Interval = 10000 };
+            stampTimer.Tick += (s, e) => { CheckStamp(); App.CheckExternal(); };       // ağdaki diğer bilgisayarların değişikliklerini al
             lastStamp = ReadStamp();
             stampTimer.Start();
 
             Shown += (s, e) =>
             {
+                if (!string.IsNullOrEmpty(Paths.RootNote)) MessageBox.Show(Paths.RootNote, "Ortak veri klasörü", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 if (App.Settings.TasksDirty)
                 {
                     App.Settings.TasksDirty = false; App.SaveSettings();
