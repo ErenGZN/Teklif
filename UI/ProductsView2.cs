@@ -161,6 +161,7 @@ namespace TeklifApp.UI
             string cur = App.Currency; var k = Store.LatestKur();
             if (cur == "TL" || k == null) lblRate.Text = cur == "TL" ? "Kur: 1 ₺" : "Kur verisi yok";
             else lblRate.Text = "1 " + U.CurSymbol(cur) + " = " + (cur == "USD" ? k.Usd : k.Eur).ToString("N4", U.TR) + " ₺   (" + k.Date.ToString("dd.MM.yyyy") + ")";
+            if (cur != "TL" && Calc.HasList(cur)) lblRate.Text += "   |   " + U.CurSymbol(cur) + " fiyat listesi kullanılıyor";
         }
 
         void UpdateStatus()
@@ -194,7 +195,7 @@ namespace TeklifApp.UI
             {
                 double? mal = p.Mal.HasValue ? p.Mal / rate : null, isc = p.Isc.HasValue ? p.Isc / rate : null;
                 double? nih = (mal.HasValue || isc.HasValue) ? ((mal ?? 0) + (isc ?? 0)) * (1 + s.Faaliyet + s.Nakliye) : (double?)null;
-                double fiyat = p.Fiyat[0] / rate, teklif = fiyat / 1.1 * (1 - s.OnlineIskonto);
+                double fiyat = Calc.ListPrice(p, 0, App.Currency, rate), teklif = fiyat / 1.1 * (1 - s.OnlineIskonto);
                 switch (c)
                 {
                     case 2: e.Value = p.Kategori; break; case 3: e.Value = p.Kod2; break; case 4: e.Value = p.Kod; break;
