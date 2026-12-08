@@ -226,7 +226,7 @@ namespace TeklifApp.UI
             bar.Controls.Add(Theme.MakeButton("➕ Ekle", (s, e) =>
             {
                 using (var o = new OpenFileDialog { Filter = "Görseller|*.png;*.jpg;*.jpeg", Multiselect = true })
-                    if (o.ShowDialog() == DialogResult.OK) { foreach (var f in o.FileNames) App.Settings.FooterImages.Add(f); Save(); }
+                    if (o.ShowDialog() == DialogResult.OK) { foreach (var f in o.FileNames) App.Settings.FooterImages.Add(Paths.Import(f)); Save(); }
             }));
             bar.Controls.Add(Theme.MakeButton("➖ Sil", (s, e) => { if (list.SelectedIndex >= 0) { App.Settings.FooterImages.RemoveAt(list.SelectedIndex); Save(); } }, true));
             bar.Controls.Add(Theme.MakeButton("▲ Yukarı", (s, e) => Move(-1), true));
