@@ -23,7 +23,7 @@ namespace TeklifApp.Core
 
         static string Compute()
         {
-            System.Version best = new System.Version(1, 4, 0);
+            System.Version best = new System.Version(1, 5, 0);
             try
             {
                 var a = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version;
@@ -49,32 +49,146 @@ namespace TeklifApp.Core
 
     public static class Paths
     {
-        public static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TeklifApp");
-        /// <summary>Aktif form: Kurumsal (eski veriler kök klasörde kalır), Online, SSH (Profiles\Ad klasörü).</summary>
+        /// <summary>Bu bilgisayara/kullanıcıya özel klasör: tercihler, çalışılan teklif, görsel önbelleği.</summary>
+        public static readonly string LocalRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TeklifApp");
+        /// <summary>
+        /// PAYLAŞILAN veri klasörü: ayarlar, ürün/kur/maliyet verileri, kayıtlı teklifler. Varsayılan LocalRoot'tur.
+        /// Ağda ortak kullanım için exe'nin yanındaki (veya bu bilgisayardaki) "veri_klasoru.txt" dosyası bir ağ klasörü gösterir.
+        /// </summary>
+        public static string Root;
+        public static string RootNote = "";          // paylaşılan klasöre erişilemediyse açıklama
         public static string Profile = "Kurumsal";
-        public static string Dir => Profile == "Kurumsal" ? Root : Path.Combine(Root, "Profiles", Profile);
+
+        public static string PointerNextToExe => Path.Combine(AppContext.BaseDirectory, "veri_klasoru.txt");
+        public static string PointerLocal => Path.Combine(LocalRoot, "veri_klasoru.txt");
+
+        static string ReadPointer()
+        {
+            foreach (var p in new[] { PointerNextToExe, PointerLocal })
+                try
+                {
+                    if (!File.Exists(p)) continue;
+                    string t = (File.ReadAllLines(p).FirstOrDefault() ?? "").Trim().Trim('"');
+                    if (t != "") return t;
+                }
+                catch { }
+            return "";
+        }
+
+        static string ProfSub => Profile == "Kurumsal" ? "" : Path.Combine("Profiles", Profile);
+        public static string Dir => Path.Combine(Root, ProfSub);                 // paylaşılan (form bazlı)
+        public static string LocalDir => Path.Combine(LocalRoot, ProfSub);       // bu bilgisayara özel (form bazlı)
         public static string Data => Path.Combine(Dir, "Data");
-        public static string Images => Path.Combine(Dir, "ImgCache");
+        public static string Images => Path.Combine(LocalDir, "ImgCache");
         public static string SettingsFile => Path.Combine(Dir, "settings.json");
-        public static string OfferFile => Path.Combine(Dir, "offer.json");
+        public static string OfferFile => Path.Combine(LocalDir, "offer.json");   // çalışılan teklif herkese özeldir
+        public static string PrefsFile => Path.Combine(LocalDir, "prefs.json");   // para birimi, tema (kullanıcıya özel)
         public static string LogFile => Path.Combine(Dir, "task.log");
         public static string StampFile => Path.Combine(Data, "stamp.txt");
-        public static string GlobalFile => Path.Combine(Root, "app.json");
+        public static string GlobalFile => Path.Combine(Root, "app.json");        // uygulama adı (paylaşılan)
+        public static string LocalFile => Path.Combine(LocalRoot, "local.json");  // son kullanılan form, ekran ölçekleme (kullanıcıya özel)
+        public static string SharedAssets => Path.Combine(Root, "SharedAssets");
 
-        static Paths() { Directory.CreateDirectory(Root); Use("Kurumsal"); }
+        static Paths()
+        {
+            Directory.CreateDirectory(LocalRoot);
+            string target = ReadPointer();
+            Root = LocalRoot;
+            if (target != "")
+            {
+                try { Directory.CreateDirectory(target); Root = target; }
+                catch (Exception ex) { RootNote = "Paylaşılan veri klasörüne erişilemedi (" + target + "): " + ex.Message + "\nGeçici olarak bu bilgisayardaki yerel klasör kullanılıyor."; }
+            }
+            Use("Kurumsal");
+        }
 
         public static void Use(string profile)
         {
             Profile = profile;
-            Directory.CreateDirectory(Dir); Directory.CreateDirectory(Data); Directory.CreateDirectory(Images);
+            try { Directory.CreateDirectory(Dir); Directory.CreateDirectory(Data); } catch { }
+            try { Directory.CreateDirectory(LocalDir); Directory.CreateDirectory(Images); } catch { }
         }
 
-        /// <summary>Göreli yolları uygulama klasörüne göre çözer (Assets/logo.png gibi).</summary>
+        /// <summary>
+        /// Göreli yolları çözer: "Assets/..." uygulama klasörüne, "SharedAssets/..." paylaşılan veri klasörüne,
+        /// "CustomImages/..." formun paylaşılan klasörüne göredir.
+        /// </summary>
         public static string Res(string p)
         {
             if (string.IsNullOrWhiteSpace(p)) return "";
-            return Path.IsPathRooted(p) ? p : Path.Combine(AppContext.BaseDirectory, p);
+            if (Path.IsPathRooted(p)) return p;
+            if (p.StartsWith("SharedAssets", StringComparison.OrdinalIgnoreCase)) return Path.Combine(Root, p);
+            if (p.StartsWith("CustomImages", StringComparison.OrdinalIgnoreCase)) return Path.Combine(Dir, p);
+            return Path.Combine(AppContext.BaseDirectory, p);
         }
+
+        /// <summary>
+        /// Ayarlarda seçilen bir görseli (logo, ikon...) paylaşılan klasöre kopyalar ve göreli yol döndürür;
+        /// böylece başka bilgisayarlarda da aynı görsel görünür. Zaten uygulama içi veya paylaşılan yolsa dokunmaz.
+        /// </summary>
+        public static string Import(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return "";
+            path = path.Trim();
+            if (!Path.IsPathRooted(path)) return path;
+            try
+            {
+                if (!File.Exists(path)) return path;
+                string full = Path.GetFullPath(path);
+                if (full.StartsWith(Path.GetFullPath(SharedAssets), StringComparison.OrdinalIgnoreCase)) return path;
+                Directory.CreateDirectory(SharedAssets);
+                string name = Guid.NewGuid().ToString("N").Substring(0, 8) + "_" + Path.GetFileName(path);
+                File.Copy(path, Path.Combine(SharedAssets, name), true);
+                return "SharedAssets/" + name;
+            }
+            catch { return path; }
+        }
+
+        /// <summary>Veri klasörü işaretini yazar (boş = varsayılan). Önce exe'nin yanına (tüm bilgisayarlar için), olmazsa bu bilgisayara.</summary>
+        public static string SetPointer(string target)
+        {
+            string where = "";
+            Action<string> write = p =>
+            {
+                if (string.IsNullOrWhiteSpace(target)) { if (File.Exists(p)) File.Delete(p); }
+                else File.WriteAllText(p, target.Trim());
+            };
+            try { write(PointerNextToExe); where = "uygulama klasörü (tüm bilgisayarlar için)"; }
+            catch { }
+            try { write(PointerLocal); if (where == "") where = "bu bilgisayar"; }
+            catch { }
+            return where;
+        }
+
+        /// <summary>Mevcut ayar/veri/teklif dosyalarını yeni klasöre kopyalar (kullanıcıya özel dosyalar ve önbellek hariç).</summary>
+        public static int CopyDataTo(string dst)
+        {
+            int n = 0;
+            string src = Root;
+            foreach (var f in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
+            {
+                string rel = f.Substring(src.Length).TrimStart('\\', '/');
+                string low = rel.ToLowerInvariant();
+                if (low.Contains("imgcache") || low.EndsWith("offer.json") || low.EndsWith("prefs.json") || low.EndsWith("local.json") || low.EndsWith(".lock") || low.EndsWith("veri_klasoru.txt")) continue;
+                string to = Path.Combine(dst, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                File.Copy(f, to, true); n++;
+            }
+            return n;
+        }
+    }
+
+    /// <summary>Kullanıcıya (bilgisayara) özel tercihler: ağdaki ortak ayarları etkilemez.</summary>
+    public class LocalPrefs
+    {
+        public string Currency { get; set; } = "TL";
+        public string Theme { get; set; } = "Okyanus";
+        public bool DarkMode { get; set; }
+        public string CustomBack { get; set; } = "";
+        public string CustomCard { get; set; } = "";
+        public string CustomText { get; set; } = "";
+        public string CustomAccent { get; set; } = "";
+        public string CustomHeader { get; set; } = "";
     }
 
     /// <summary>Kayıtlı teklif durumu (Onaylandı, Beklemede...). Ayarlar > Teklif Durumları'ndan düzenlenir.</summary>
@@ -237,6 +351,7 @@ namespace TeklifApp.Core
             if (s == null) s = new AppSettings();
             s.FormKind = form;
             s.EnsureDefaults();
+            s.ApplyLocalPrefs();
             return s;
         }
 
@@ -245,7 +360,37 @@ namespace TeklifApp.Core
             try
             {
                 var opt = new JsonSerializerOptions { WriteIndented = true };
-                File.WriteAllText(Paths.SettingsFile, JsonSerializer.Serialize(this, opt), Encoding.UTF8);
+                string json = JsonSerializer.Serialize(this, opt);
+                string file = Paths.SettingsFile, tmp = file + "." + Environment.MachineName + ".tmp";
+                using (FileLock.Acquire(file + ".lock"))        // ağdaki başka bilgisayar aynı anda yazıyorsa sıraya girer
+                {
+                    File.WriteAllText(tmp, json, Encoding.UTF8);
+                    File.Move(tmp, file, true);
+                }
+                App.SettingsStamp = File.GetLastWriteTimeUtc(file);
+            }
+            catch { }
+            try   // kullanıcıya özel tercihler (para birimi, tema) yalnızca bu bilgisayarda tutulur
+            {
+                var pr = new LocalPrefs { Currency = Currency, Theme = Theme, DarkMode = DarkMode, CustomBack = CustomBack, CustomCard = CustomCard, CustomText = CustomText, CustomAccent = CustomAccent, CustomHeader = CustomHeader };
+                File.WriteAllText(Paths.PrefsFile, JsonSerializer.Serialize(pr), Encoding.UTF8);
+            }
+            catch { }
+        }
+
+        void ApplyLocalPrefs()
+        {
+            try
+            {
+                if (!File.Exists(Paths.PrefsFile)) return;
+                var pr = JsonSerializer.Deserialize<LocalPrefs>(File.ReadAllText(Paths.PrefsFile, Encoding.UTF8));
+                if (pr == null) return;
+                Currency = pr.Currency; Theme = pr.Theme; DarkMode = pr.DarkMode;
+                if (!string.IsNullOrEmpty(pr.CustomBack)) CustomBack = pr.CustomBack;
+                if (!string.IsNullOrEmpty(pr.CustomCard)) CustomCard = pr.CustomCard;
+                if (!string.IsNullOrEmpty(pr.CustomText)) CustomText = pr.CustomText;
+                if (!string.IsNullOrEmpty(pr.CustomAccent)) CustomAccent = pr.CustomAccent;
+                if (!string.IsNullOrEmpty(pr.CustomHeader)) CustomHeader = pr.CustomHeader;
             }
             catch { }
         }
@@ -272,6 +417,31 @@ namespace TeklifApp.Core
         }
 
         public void EnsureDefaults()
+        {
+            EnsureCore();
+            EnsureCurrencySources();
+        }
+
+        /// <summary>
+        /// Ürünler için isteğe bağlı $ ve € fiyat listesi kaynakları (Urunler_USD, Urunler_EUR). Bağlantı girilmezse
+        /// o para biriminde fiyatlar ₺ listesinin günlük kurla çevrilmesiyle hesaplanır. SSH formunda liste fiyatı olmadığı için yoktur.
+        /// </summary>
+        void EnsureCurrencySources()
+        {
+            if (FormKind == "SSH" || !Sources.ContainsKey("Urunler")) return;
+            var u = Sources["Urunler"];
+            foreach (var cur in new[] { "USD", "EUR" })
+            {
+                string key = "Urunler_" + cur;
+                if (Sources.ContainsKey(key) && Sources[key].Columns.Count > 0) continue;
+                var c = new SourceConfig { Name = key, Sheet = u.Sheet, HeaderRow = u.HeaderRow, DataStartRow = u.DataStartRow, Format = u.Format, RecordPath = u.RecordPath, Url = "" };
+                foreach (var col in u.Columns.Where(x => x.Key == "kod" || x.Key.StartsWith("fiyat")))
+                    c.Columns.Add(new ColMap(col.Key, col.Title.Replace("Fiyat", cur == "USD" ? "Fiyat ($)" : "Fiyat (€)"), col.Letter) { Path = col.Path });
+                Sources[key] = c;
+            }
+        }
+
+        void EnsureCore()
         {
             EnsureStatuses();
             if (FormKind != "Kurumsal") { EnsureOtherDefaults(); return; }
