@@ -149,34 +149,89 @@ namespace TeklifApp.Core
         [System.Text.Json.Serialization.JsonIgnore] public DateTime UpdatedAt => new DateTime(Updated);
     }
 
-    /// <summary>Tekliflerim: her formun kayıtlı teklifleri kendi klasöründe (offers.json) tutulur.</summary>
+    /// <summary>
+    /// Tekliflerim: her formun kayıtlı teklifleri paylaşılan klasördeki offers.json'da tutulur. Birden fazla bilgisayar aynı anda
+    /// kullanırken her değişiklik dosya kilidi altında, güncel dosya okunarak ve sadece ilgili teklif değiştirilerek yazılır;
+    /// böylece birinin kaydı diğerinin kaydını ezmez.
+    /// </summary>
     public static class Archive
     {
         public static List<SavedOffer> Items = new List<SavedOffer>();
+        static DateTime stamp;
         static string File_ => Path.Combine(Paths.Dir, "offers.json");
+
+        static DateTime Stamp() { try { return File.GetLastWriteTimeUtc(File_); } catch { return DateTime.MinValue; } }
+
+        static List<SavedOffer> ReadFile()
+        {
+            if (!File.Exists(File_)) return new List<SavedOffer>();
+            for (int i = 0; i < 4; i++)
+            {
+                try
+                {
+                    using (var fs = new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    using (var sr = new StreamReader(fs, Encoding.UTF8))
+                        return JsonSerializer.Deserialize<List<SavedOffer>>(sr.ReadToEnd()) ?? new List<SavedOffer>();
+                }
+                catch { System.Threading.Thread.Sleep(200); }
+            }
+            return null;     // okunamadı: mevcut liste korunur
+        }
 
         public static void Load()
         {
-            try { Items = File.Exists(File_) ? (JsonSerializer.Deserialize<List<SavedOffer>>(File.ReadAllText(File_, Encoding.UTF8)) ?? new List<SavedOffer>()) : new List<SavedOffer>(); }
-            catch { Items = new List<SavedOffer>(); }
+            var l = ReadFile();
+            Items = l ?? new List<SavedOffer>();
+            stamp = Stamp();
         }
 
-        public static void Save()
+        /// <summary>Başka bir bilgisayar teklif eklediyse/sildiyse/güncellediyse listeyi yeniler. Değiştiyse true.</summary>
+        public static bool RefreshIfChanged()
         {
-            try { File.WriteAllText(File_, JsonSerializer.Serialize(Items), Encoding.UTF8); } catch { }
+            var t = Stamp();
+            if (t == stamp) return false;
+            var l = ReadFile();
+            if (l == null) return false;
+            Items = l; stamp = t;
+            return true;
+        }
+
+        static void Mutate(Action<List<SavedOffer>> act)
+        {
+            using (FileLock.Acquire(File_ + ".lock", 10000))
+            {
+                var list = ReadFile() ?? Items;          // her zaman diskteki en güncel liste üzerinde çalışılır
+                act(list);
+                string tmp = File_ + "." + Environment.MachineName + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(list), Encoding.UTF8);
+                File.Move(tmp, File_, true);
+                Items = list; stamp = Stamp();
+            }
         }
 
         public static SavedOffer SaveLive(string existingId)
         {
             var model = SheetModel.FromLive();
-            SavedOffer so = existingId == null ? null : Items.FirstOrDefault(x => x.Id == existingId);
-            if (so == null) { so = new SavedOffer(); Items.Add(so); }
-            so.Sheet = model; so.Updated = DateTime.Now.Ticks;
-            Save();
-            return so;
+            string id = null;
+            Mutate(list =>
+            {
+                SavedOffer so = existingId == null ? null : list.FirstOrDefault(x => x.Id == existingId);
+                if (so == null) { so = new SavedOffer(); list.Add(so); }
+                so.Sheet = model; so.Updated = DateTime.Now.Ticks; id = so.Id;
+            });
+            return Items.First(x => x.Id == id);
         }
 
-        public static void Delete(string id) { Items.RemoveAll(x => x.Id == id); Save(); }
+        public static void Delete(string id) { Mutate(list => list.RemoveAll(x => x.Id == id)); }
+
+        public static void SetStatus(string id, string status)
+        {
+            Mutate(list =>
+            {
+                var so = list.FirstOrDefault(x => x.Id == id);
+                if (so != null) { so.Status = status ?? ""; so.Updated = DateTime.Now.Ticks; }
+            });
+        }
 
         /// <summary>Kayıtlı teklifi Teklif sekmesine yükler. Fiyatlar güncel verilerle yeniden hesaplanır.</summary>
         public static void LoadIntoLive(SavedOffer so)
