@@ -9,7 +9,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>TeklifApp</AssemblyName>
     <RootNamespace>TeklifApp</RootNamespace>
-    <Version>1.4.0</Version>
+    <Version>1.5.0</Version>
     <InvariantGlobalization>false</InvariantGlobalization>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <SatelliteResourceLanguages>tr</SatelliteResourceLanguages>
