@@ -152,7 +152,7 @@ namespace TeklifApp.UI
         void SetStatus(SavedOffer o, string name)
         {
             string id = o.Id;
-            o.Status = name; o.Updated = DateTime.Now.Ticks; Archive.Save();
+            Archive.SetStatus(id, name);
             Fill();
             int idx = view.FindIndex(x => x.Id == id);
             if (idx >= 0) grid.CurrentCell = grid.Rows[idx].Cells[0];
