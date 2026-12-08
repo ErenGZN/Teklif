@@ -204,6 +204,7 @@ namespace TeklifApp.UI
             var k = Store.LatestKur();
             if (cur == "TL" || k == null) lblRate.Text = cur == "TL" ? "Kur: 1 ₺" : "Kur verisi yok";
             else lblRate.Text = "1 " + U.CurSymbol(cur) + " = " + (cur == "USD" ? k.Usd : k.Eur).ToString("N4", U.TR) + " ₺   (" + k.Date.ToString("dd.MM.yyyy") + ")";
+            if (cur != "TL" && Calc.HasList(cur)) lblRate.Text += "   |   " + U.CurSymbol(cur) + " fiyat listesi kullanılıyor";
         }
 
         void UpdateStatus()
