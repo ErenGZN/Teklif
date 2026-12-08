@@ -354,13 +354,24 @@ namespace TeklifApp.UI
             var pw = new TextBox { Location = new Point(400, y), Width = 240, UseSystemPasswordChar = true };
             p.Controls.Add(pw); y += 44;
 
+            // ---- ağda ortak kullanım: paylaşılan veri klasörü (ayarlar, ürün/kur verileri ve kayıtlı teklifler burada tutulur)
+            p.Controls.Add(new Label { Text = "Ortak veri klasörü (ağ klasörü, örn. \\\\sunucu\\TeklifVeri)", AutoSize = true, Location = new Point(8, y + 4), Font = Theme.UIBold });
+            var txtRoot = new TextBox { Location = new Point(400, y), Width = 390, Text = Paths.Root == Paths.LocalRoot ? "" : Paths.Root };
+            var bRoot = Theme.MakeButton("...", (a, e) => { using (var fb = new FolderBrowserDialog()) if (fb.ShowDialog() == DialogResult.OK) txtRoot.Text = fb.SelectedPath; }, true, 40);
+            bRoot.Location = new Point(798, y - 2);
+            p.Controls.Add(txtRoot); p.Controls.Add(bRoot); y += 38;
+            var bApplyRoot = Theme.MakeButton("🌐 Ortak klasörü uygula", (a, e) => ApplyDataFolder(txtRoot.Text), true);
+            bApplyRoot.Location = new Point(400, y); p.Controls.Add(bApplyRoot);
+            p.Controls.Add(new Label { Text = "Şu an kullanılan veri klasörü: " + Paths.Root, AutoSize = true, Location = new Point(8, y + 8), Tag = "sub" });
+            y += 54;
+
             var save = Theme.MakeButton("💾 Kaydet", (a, e) =>
             {
-                s.AppName = fields["AppName"].Text; App.Global.AppName = s.AppName; App.SaveGlobal(); s.AppIcon = fields["AppIcon"].Text.Trim();
-                s.LeftLogo = fields["LeftLogo"].Text.Trim(); s.RightLogo = fields["RightLogo"].Text.Trim();
-                s.Watermark1 = fields["Watermark1"].Text.Trim(); s.Watermark2 = fields["Watermark2"].Text.Trim(); s.Watermark3 = fields["Watermark3"].Text.Trim();
+                s.AppName = fields["AppName"].Text; App.Global.AppName = s.AppName; App.SaveGlobal(); s.AppIcon = Paths.Import(fields["AppIcon"].Text);
+                s.LeftLogo = Paths.Import(fields["LeftLogo"].Text); s.RightLogo = Paths.Import(fields["RightLogo"].Text);
+                s.Watermark1 = Paths.Import(fields["Watermark1"].Text); s.Watermark2 = Paths.Import(fields["Watermark2"].Text); s.Watermark3 = Paths.Import(fields["Watermark3"].Text);
                 int al; s.WatermarkAlpha = int.TryParse(fields["WatermarkAlpha"].Text, out al) ? Math.Max(0, Math.Min(100, al)) : 20;
-                s.WideLogo = fields["WideLogo"].Text.Trim();
+                s.WideLogo = Paths.Import(fields["WideLogo"].Text);
                 int wa; s.WideLogoAlpha = int.TryParse(fields["WideLogoAlpha"].Text, out wa) ? Math.Max(0, Math.Min(100, wa)) : 20;
                 int pd; s.PriceDecimals = int.TryParse(fields["PriceDecimals"].Text, out pd) ? Math.Max(0, Math.Min(4, pd)) : 0;
                 s.CompanyText = fields["CompanyText"].Text.Replace("\r\n", "\n");
@@ -470,7 +481,7 @@ namespace TeklifApp.UI
         {
             var p = new Panel();
             var cmb = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList };
-            string[] keys = App.IsKurumsal ? new[] { "Urunler", "Calisma", "Maliyetler", "Maliyet", "Kurlar" } : App.IsOnline ? new[] { "Urunler", "Maliyet", "Kurlar" } : new[] { "Urunler", "Kurlar" };
+            string[] keys = App.IsKurumsal ? new[] { "Urunler", "Urunler_USD", "Urunler_EUR", "Calisma", "Maliyetler", "Maliyet", "Kurlar" } : App.IsOnline ? new[] { "Urunler", "Urunler_USD", "Urunler_EUR", "Maliyet", "Kurlar" } : new[] { "Urunler", "Kurlar" };
             foreach (var k in keys) cmb.Items.Add(SyncService.JobTitle(k) + "  (" + k + ")");
             var holder = new Panel { Dock = DockStyle.Fill };
             cmb.SelectedIndexChanged += (s, e) =>
@@ -509,6 +520,50 @@ namespace TeklifApp.UI
                 MessageBox.Show("Kaydedildi ve Çalışma Dosyası değerleri yeniden hesaplandı.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
             return Wrap(g, save, "Örn. \"C-TİP 4 (SYNERGY)\" gibi değerler değişirse buradan güncelleyin.");
+        }
+
+        /// <summary>
+        /// Ortak (ağ) veri klasörünü ayarlar. Klasör, uygulamanın yanındaki "veri_klasoru.txt" dosyasına yazılır; uygulama ağda ortak
+        /// bir yerden çalıştırılıyorsa tüm bilgisayarlar ayar yapmadan aynı ayarları, verileri ve teklifleri kullanır.
+        /// </summary>
+        void ApplyDataFolder(string target)
+        {
+            target = (target ?? "").Trim().Trim('"');
+            try
+            {
+                if (target == "")
+                {
+                    Paths.SetPointer("");
+                    MessageBox.Show("Ortak klasör ayarı kaldırıldı. Uygulama yeniden açılınca bu bilgisayardaki yerel klasör kullanılacak.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                Directory.CreateDirectory(target);
+                string test = Path.Combine(target, "_yazma_testi.tmp");
+                File.WriteAllText(test, "x"); File.Delete(test);
+            }
+            catch (Exception ex) { MessageBox.Show("Bu klasöre yazılamadı. Ağ yolunu ve izinleri kontrol edin.\n\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+
+            bool same = string.Equals(Path.GetFullPath(target).TrimEnd('\\'), Path.GetFullPath(Paths.Root).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            if (!same)
+            {
+                bool hasData = File.Exists(Path.Combine(target, "settings.json")) || Directory.Exists(Path.Combine(target, "Profiles"));
+                if (hasData)
+                {
+                    if (MessageBox.Show("Seçilen klasörde zaten ayar ve veri bulundu. Bu klasör olduğu gibi kullanılacak; bu bilgisayardaki mevcut veriler kopyalanmayacak. Devam edilsin mi?",
+                        "Ortak klasör", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                }
+                else if (MessageBox.Show("Mevcut ayarlar, ürün/kur verileri ve kayıtlı teklifler yeni klasöre kopyalansın mı?\n\n(Evet önerilir; diğer bilgisayarlar da bu verileri görür.)",
+                    "Ortak klasör", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    try { App.SaveSettings(); Paths.CopyDataTo(target); }
+                    catch (Exception ex) { MessageBox.Show("Kopyalama sırasında hata: " + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+                }
+            }
+            string where = Paths.SetPointer(target);
+            MessageBox.Show("Ortak veri klasörü kaydedildi.\n\nKaydedilen yer: " + (where == "" ? "(yazılamadı)" : where) +
+                "\n\nUygulamayı kapatıp yeniden açın." +
+                (where.StartsWith("uygulama klasörü") ? "\nUygulama ağda ortak bir yerden çalıştırıldığı için diğer bilgisayarlar da otomatik olarak bu klasörü kullanacak." : "\nBu ayar yalnızca bu bilgisayar için geçerli; diğer bilgisayarlarda da aynı işlemi yapın."),
+                "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         // ---------------------------------------------------------- TEKLİF DURUMLARI (tüm formlar)
