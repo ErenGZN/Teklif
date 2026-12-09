@@ -32,6 +32,18 @@ namespace TeklifApp.Core
         public List<double?[]> Vals { get; set; } = new List<double?[]>();
     }
 
+    /// <summary>$ veya € fiyat listesindeki metin alanları (boş olanlar ₺ listesinden alınır).</summary>
+    public class UrunAlt
+    {
+        public string Tanim { get; set; } = "";
+        public string G { get; set; } = "";
+        public string D { get; set; } = "";
+        public string Y { get; set; } = "";
+        public string Aciklama { get; set; } = "";
+        public string Renk { get; set; } = "";
+        public string Kategori { get; set; } = "";
+    }
+
     public class UrunRow
     {
         public string Kod { get; set; } = "";
@@ -46,6 +58,19 @@ namespace TeklifApp.Core
         public string Renk { get; set; } = "";         // Online: renk
         public double[] FiyatUsd { get; set; }         // isteğe bağlı $ fiyat listesi (grup sırasına göre); yoksa ₺ listesi kurla çevrilir
         public double[] FiyatEur { get; set; }         // isteğe bağlı € fiyat listesi
+        public UrunAlt AltUsd { get; set; }            // $ listesindeki tanım / G / D / Y / açıklama
+        public UrunAlt AltEur { get; set; }            // € listesindeki alanlar
+
+        UrunAlt AltFor(string cur) { return cur == "USD" ? AltUsd : cur == "EUR" ? AltEur : null; }
+        static string Pick(string alt, string tl) { return string.IsNullOrEmpty(alt) ? tl : alt; }
+        // Seçili para birimine göre görünecek metinler: o para biriminin listesinde doluysa o, değilse ₺ listesindeki
+        public string TanimC(string cur) { var a = AltFor(cur); return a == null ? Tanim : Pick(a.Tanim, Tanim); }
+        public string AciklamaC(string cur) { var a = AltFor(cur); return a == null ? Aciklama : Pick(a.Aciklama, Aciklama); }
+        public string GC(string cur) { var a = AltFor(cur); return a == null ? G : Pick(a.G, G); }
+        public string DC(string cur) { var a = AltFor(cur); return a == null ? D : Pick(a.D, D); }
+        public string YC(string cur) { var a = AltFor(cur); return a == null ? Y : Pick(a.Y, Y); }
+        public string RenkC(string cur) { var a = AltFor(cur); return a == null ? Renk : Pick(a.Renk, Renk); }
+        public string KategoriC(string cur) { var a = AltFor(cur); return a == null ? Kategori : Pick(a.Kategori, Kategori); }
         public double? Mal { get; set; }               // Online/SSH: malzeme maliyeti (TL)
         public double? Isc { get; set; }               // Online/SSH: işçilik maliyeti (TL)
         [System.Text.Json.Serialization.JsonIgnore] public string Disp => string.IsNullOrEmpty(Kod2) ? Kod : Kod2;
