@@ -85,8 +85,8 @@ namespace TeklifApp.UI
                 "Teklifte özel ürünün kod/tanım alanına tıklayınca düzenleyebilir veya silebilirsiniz. Özel ürünler yalnızca o teklife aittir, Ürünler listesine kaydedilmez; teklif kaydedilince Tekliflerim'de birlikte saklanır.");
 
             Card("💲", "$ ve € fiyat listeleri", Color.FromArgb(46, 125, 84),
-                "Ayarlar > Veri Kaynakları'nda \"Ürünler — $ Fiyat Listesi\" ve \"Ürünler — € Fiyat Listesi\" kaynakları tanımlanabilir (bağlantı + ürün kodu ve fiyat sütunları, tıpkı ₺ listesi gibi).",
-                "Ürünler sekmesinde $ seçilince ürünün $ listesindeki fiyatı, € seçilince € listesindeki fiyatı gelir. Malzeme, işçilik ve nihai maliyet her zaman günlük kurla hesaplanır. Liste tanımlı değilse veya ürün listede yoksa ₺ fiyatı günlük kurla çevrilir.");
+                "Ayarlar > Veri Kaynakları'nda \"Ürünler — $ Fiyat Listesi\" ve \"Ürünler — € Fiyat Listesi\" kaynakları tanımlanabilir (bağlantı + ürün kodu, tanım, G, D, Y, açıklama ve fiyat sütunları — ₺ listesindeki tüm alanlar).",
+                "Ürünler sekmesinde $ seçilince ürünün $ listesindeki fiyatı ve tanım/açıklaması, € seçilince € listesindekiler gelir (teklifte de aynı). Malzeme, işçilik ve nihai maliyet her zaman günlük kurla hesaplanır. Liste tanımlı değilse veya ürün listede yoksa ₺ fiyatı günlük kurla çevrilir.");
 
             Card("🌐", "Ağda ortak kullanım", Color.FromArgb(31, 111, 139),
                 "Ayarlar > Genel > Ortak veri klasörü: ağdaki bir klasör (örn. \\\\sunucu\\TeklifVeri) seçilir. Ayarlar, ürün/kur/maliyet verileri ve kayıtlı teklifler bu klasörde tutulur; uygulama ağda ortak bir yerden çalıştırılıyorsa tüm bilgisayarlar aynı verileri otomatik görür.",
@@ -162,8 +162,8 @@ namespace TeklifApp.UI
                 "Teklifte özel ürünün kod/tanım alanına tıklayınca düzenleyebilir veya silebilirsiniz. Özel ürünler yalnızca o teklife aittir, Ürünler listesine kaydedilmez; teklif kaydedilince Tekliflerim'de birlikte saklanır.");
 
             Card("💲", "$ ve € fiyat listeleri", Color.FromArgb(46, 125, 84),
-                "Ayarlar > Veri Kaynakları'nda \"Ürünler — $ Fiyat Listesi\" ve \"Ürünler — € Fiyat Listesi\" kaynakları tanımlanabilir (bağlantı + ürün kodu ve fiyat sütunları, tıpkı ₺ listesi gibi).",
-                "Ürünler sekmesinde $ seçilince ürünün $ listesindeki fiyatı, € seçilince € listesindeki fiyatı gelir. Malzeme, işçilik ve nihai maliyet her zaman günlük kurla hesaplanır. Liste tanımlı değilse veya ürün listede yoksa ₺ fiyatı günlük kurla çevrilir.");
+                "Ayarlar > Veri Kaynakları'nda \"Ürünler — $ Fiyat Listesi\" ve \"Ürünler — € Fiyat Listesi\" kaynakları tanımlanabilir (bağlantı + ürün kodu, tanım, G, D, Y, açıklama ve fiyat sütunları — ₺ listesindeki tüm alanlar).",
+                "Ürünler sekmesinde $ seçilince ürünün $ listesindeki fiyatı ve tanım/açıklaması, € seçilince € listesindekiler gelir (teklifte de aynı). Malzeme, işçilik ve nihai maliyet her zaman günlük kurla hesaplanır. Liste tanımlı değilse veya ürün listede yoksa ₺ fiyatı günlük kurla çevrilir.");
 
             Card("🌐", "Ağda ortak kullanım", Color.FromArgb(31, 111, 139),
                 "Ayarlar > Genel > Ortak veri klasörü: ağdaki bir klasör (örn. \\\\sunucu\\TeklifVeri) seçilir. Ayarlar, ürün/kur/maliyet verileri ve kayıtlı teklifler bu klasörde tutulur; uygulama ağda ortak bir yerden çalıştırılıyorsa tüm bilgisayarlar aynı verileri otomatik görür.",
