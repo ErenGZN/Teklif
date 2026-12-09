@@ -249,11 +249,11 @@ namespace TeklifApp.UI
                 e.Value = im ?? blank;
             }
             else if (c == 2) e.Value = p.Kod;
-            else if (c == 3) e.Value = p.Tanim;
-            else if (c == 4) e.Value = p.G;
-            else if (c == 5) e.Value = p.D;
-            else if (c == 6) e.Value = p.Y;
-            else if (c == 7) e.Value = p.Aciklama;
+            else if (c == 3) e.Value = p.TanimC(cur);
+            else if (c == 4) e.Value = p.GC(cur);
+            else if (c == 5) e.Value = p.DC(cur);
+            else if (c == 6) e.Value = p.YC(cur);
+            else if (c == 7) e.Value = p.AciklamaC(cur);
             else if (c < FixedCols + PerGroup * App.Settings.Groups.Count)
             {
                 int g = (c - FixedCols) / PerGroup, k = (c - FixedCols) % PerGroup;
