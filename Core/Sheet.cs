@@ -124,7 +124,7 @@ namespace TeklifApp.Core
             {
                 var sl = new SheetLine
                 {
-                    Kod = l.P.Kod, Kod2 = l.P.Kod2, Renk = l.P.Renk, Tanim = l.P.Tanim, Aciklama = l.P.Aciklama, Kategori = l.CatKey,
+                    Kod = l.P.Kod, Kod2 = l.P.Kod2, Renk = l.P.RenkC(App.Currency), Tanim = l.P.TanimC(App.Currency), Aciklama = l.P.AciklamaC(App.Currency), Kategori = l.CatKey,
                     GrupAdi = App.IsKurumsal && l.Group < s.Groups.Count ? s.Groups[l.Group].Title : "", GrupIdx = l.Group,
                     Material = l.D.Material, ProductGroup = l.D.ProductGroup, Qty = l.D.Qty, Discount = l.D.Discount,
                     List = l.List, Unit = l.Unit, Total = l.Total, Mat = l.Mat, Isc = l.Isc, Nihai = l.Nihai, Kar = l.Kar,
