@@ -198,8 +198,8 @@ namespace TeklifApp.UI
                 double fiyat = Calc.ListPrice(p, 0, App.Currency, rate), teklif = fiyat / 1.1 * (1 - s.OnlineIskonto);
                 switch (c)
                 {
-                    case 2: e.Value = p.Kategori; break; case 3: e.Value = p.Kod2; break; case 4: e.Value = p.Kod; break;
-                    case 5: e.Value = p.G; break; case 6: e.Value = p.D; break; case 7: e.Value = p.Tanim; break; case 8: e.Value = p.Renk; break;
+                    case 2: e.Value = p.KategoriC(App.Currency); break; case 3: e.Value = p.Kod2; break; case 4: e.Value = p.Kod; break;
+                    case 5: e.Value = p.GC(App.Currency); break; case 6: e.Value = p.DC(App.Currency); break; case 7: e.Value = p.TanimC(App.Currency); break; case 8: e.Value = p.RenkC(App.Currency); break;
                     case 9: e.Value = M(fiyat); break; case 10: e.Value = M(teklif); break; case 11: e.Value = M(mal); break; case 12: e.Value = M(isc); break;
                     case 13: e.Value = M(nih); break; case 14: e.Value = nih.HasValue && nih.Value > 0 ? U.Pct(teklif / nih.Value - 1) : ""; break;
                 }
