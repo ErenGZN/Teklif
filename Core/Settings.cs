@@ -23,7 +23,7 @@ namespace TeklifApp.Core
 
         static string Compute()
         {
-            System.Version best = new System.Version(1, 5, 0);
+            System.Version best = new System.Version(1, 5, 1);
             try
             {
                 var a = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version;
@@ -433,11 +433,20 @@ namespace TeklifApp.Core
             foreach (var cur in new[] { "USD", "EUR" })
             {
                 string key = "Urunler_" + cur;
-                if (Sources.ContainsKey(key) && Sources[key].Columns.Count > 0) continue;
-                var c = new SourceConfig { Name = key, Sheet = u.Sheet, HeaderRow = u.HeaderRow, DataStartRow = u.DataStartRow, Format = u.Format, RecordPath = u.RecordPath, Url = "" };
-                foreach (var col in u.Columns.Where(x => x.Key == "kod" || x.Key.StartsWith("fiyat")))
-                    c.Columns.Add(new ColMap(col.Key, col.Title.Replace("Fiyat", cur == "USD" ? "Fiyat ($)" : "Fiyat (€)"), col.Letter) { Path = col.Path });
-                Sources[key] = c;
+                SourceConfig c;
+                if (!Sources.TryGetValue(key, out c) || c == null)
+                {
+                    c = new SourceConfig { Name = key, Sheet = u.Sheet, HeaderRow = u.HeaderRow, DataStartRow = u.DataStartRow, Format = u.Format, RecordPath = u.RecordPath, Url = "" };
+                    Sources[key] = c;
+                }
+                // ₺ listesindeki TÜM alanlar (ürün kodu, tanım, G, D, Y, açıklama, fiyatlar...) bu listede de ayarlanabilir; mevcut ayarlar korunur
+                var cols = new List<ColMap>();
+                foreach (var col in u.Columns)
+                {
+                    var ex = c.Columns.FirstOrDefault(x => x.Key == col.Key);
+                    cols.Add(ex ?? new ColMap(col.Key, col.Title.Replace("Fiyatı", cur == "USD" ? "Fiyatı ($)" : "Fiyatı (€)").Replace("Fiyat", cur == "USD" ? "Fiyat ($)" : "Fiyat (€)"), col.Letter) { Path = col.Path });
+                }
+                c.Columns = cols;
             }
         }
 
