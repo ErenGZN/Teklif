@@ -295,7 +295,7 @@ namespace TeklifApp.Core
                     var kc = cfg.Columns.FirstOrDefault(c => c.Key == "kod");
                     if (kc == null) throw new Exception("'Ürün kodu' sütunu tanımlı değil.");
                     int n = App.IsKurumsal ? Math.Max(1, App.Settings.Groups.Count) : 1;
-                    var map = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
+                    var map = new Dictionary<string, Tuple<double[], UrunAlt>>(StringComparer.OrdinalIgnoreCase);
                     foreach (var r in rows)
                     {
                         string kod = U.Clean(Cell(r, kc.Letter));
@@ -307,13 +307,17 @@ namespace TeklifApp.Core
                             var cm = cfg.Columns.FirstOrDefault(c => c.Key == pk);
                             arr[g] = cm == null ? 0 : U.Num(Cell(r, cm.Letter));
                         }
-                        map[kod] = arr;
+                        Func<string, string> txt = k => { var cm = cfg.Columns.FirstOrDefault(c => c.Key == k); return cm == null ? "" : U.Clean(Cell(r, cm.Letter)); };
+                        var alt = new UrunAlt { Tanim = txt("tanim"), G = txt("g"), D = txt("d"), Y = txt("y"), Aciklama = txt("aciklama"), Renk = txt("renk"), Kategori = txt("kategori") };
+                        map[kod] = Tuple.Create(arr, alt);
                     }
                     int matched = 0;
                     foreach (var u in list)
                     {
-                        double[] a;
-                        if (map.TryGetValue(u.Kod, out a)) { if (cur == "USD") u.FiyatUsd = a; else u.FiyatEur = a; matched++; }
+                        Tuple<double[], UrunAlt> t;
+                        if (!map.TryGetValue(u.Kod, out t)) continue;
+                        if (cur == "USD") { u.FiyatUsd = t.Item1; u.AltUsd = t.Item2; } else { u.FiyatEur = t.Item1; u.AltEur = t.Item2; }
+                        matched++;
                     }
                     if (matched == 0) Warn.Add((cur == "USD" ? "$" : "€") + " fiyat listesindeki hiçbir ürün koduyla eşleşme yok; ₺ listesi kurla çevrilecek. Kod sütununu kontrol edin.");
                 }
@@ -321,9 +325,14 @@ namespace TeklifApp.Core
             }
             foreach (var u in list)
             {
-                if (u.FiyatUsd != null) sb.Append("U").Append(string.Join(";", u.FiyatUsd.Select(x => x.ToString("R", U.INV)))).Append('\n');
-                if (u.FiyatEur != null) sb.Append("E").Append(string.Join(";", u.FiyatEur.Select(x => x.ToString("R", U.INV)))).Append('\n');
+                if (u.FiyatUsd != null) sb.Append("U").Append(string.Join(";", u.FiyatUsd.Select(x => x.ToString("R", U.INV)))).Append('|').Append(AltKey(u.AltUsd)).Append('\n');
+                if (u.FiyatEur != null) sb.Append("E").Append(string.Join(";", u.FiyatEur.Select(x => x.ToString("R", U.INV)))).Append('|').Append(AltKey(u.AltEur)).Append('\n');
             }
+        }
+
+        static string AltKey(UrunAlt a)
+        {
+            return a == null ? "" : string.Join("~", new[] { a.Tanim, a.G, a.D, a.Y, a.Aciklama, a.Renk, a.Kategori });
         }
 
         static async Task<bool> SyncUrunlerOther(Action<string> say, CancellationToken ct)
