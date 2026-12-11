@@ -23,7 +23,7 @@ namespace TeklifApp.Core
 
         static string Compute()
         {
-            System.Version best = new System.Version(1, 5, 1);
+            System.Version best = new System.Version(1, 6, 0);
             try
             {
                 var a = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version;
@@ -192,6 +192,69 @@ namespace TeklifApp.Core
     }
 
     /// <summary>Kayıtlı teklif durumu (Onaylandı, Beklemede...). Ayarlar > Teklif Durumları'ndan düzenlenir.</summary>
+    /// <summary>Teklifteki bir görselin (logo, silik ikon, alt şerit görseli) kullanıcı ayarı: görünürlük, konum/boyut farkı, opaklık.</summary>
+    public class ImgAdj
+    {
+        public bool Visible { get; set; } = true;
+        public float Dx { get; set; }         // varsayılan konuma göre kayma
+        public float Dy { get; set; }
+        public float Dw { get; set; }         // varsayılan boyuta göre genişlik/yükseklik farkı
+        public float Dh { get; set; }
+        public int Alpha { get; set; } = -1;  // -1: varsayılan opaklık
+    }
+
+    /// <summary>Kullanıcının teklife eklediği ek görsel (sayfa üstüne veya alt şeride göre konumlanır).</summary>
+    public class ExtraImage
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N").Substring(0, 8);
+        public string Name { get; set; } = "";
+        public string Path { get; set; } = "";
+        public string Anchor { get; set; } = "top";    // top: sayfa üstü | footer: alt şerit
+        public float X { get; set; } = 40;
+        public float Y { get; set; } = 40;
+        public float W { get; set; } = 120;
+        public float H { get; set; } = 120;
+        public int Alpha { get; set; } = 100;
+        public bool Visible { get; set; } = true;
+    }
+
+    /// <summary>E-posta şifresini ayar dosyasında düz metin olmaktan çıkarır (gizleme; ağ klasöründe tüm bilgisayarlarda çözülebilir).</summary>
+    public static class Secret
+    {
+        static byte[] Key() { using (var sha = SHA256.Create()) return sha.ComputeHash(Encoding.UTF8.GetBytes("TeklifApp.Mail.v1")); }
+        public static string Protect(string plain)
+        {
+            if (string.IsNullOrEmpty(plain)) return "";
+            using (var aes = Aes.Create())
+            {
+                aes.Key = Key(); aes.GenerateIV();
+                using (var enc = aes.CreateEncryptor())
+                {
+                    var b = Encoding.UTF8.GetBytes(plain);
+                    var c = enc.TransformFinalBlock(b, 0, b.Length);
+                    var all = new byte[aes.IV.Length + c.Length];
+                    Buffer.BlockCopy(aes.IV, 0, all, 0, aes.IV.Length); Buffer.BlockCopy(c, 0, all, aes.IV.Length, c.Length);
+                    return Convert.ToBase64String(all);
+                }
+            }
+        }
+        public static string Unprotect(string enc)
+        {
+            if (string.IsNullOrEmpty(enc)) return "";
+            try
+            {
+                var all = Convert.FromBase64String(enc);
+                using (var aes = Aes.Create())
+                {
+                    aes.Key = Key();
+                    var iv = new byte[16]; Buffer.BlockCopy(all, 0, iv, 0, 16); aes.IV = iv;
+                    using (var dec = aes.CreateDecryptor()) return Encoding.UTF8.GetString(dec.TransformFinalBlock(all, 16, all.Length - 16));
+                }
+            }
+            catch { return ""; }
+        }
+    }
+
     public class StatusItem
     {
         public string Name { get; set; } = "";
@@ -319,6 +382,24 @@ namespace TeklifApp.Core
         public bool FormInit { get; set; } = false;
         public List<StatusItem> Statuses { get; set; } = new List<StatusItem>();
         public bool StatusInit { get; set; } = false;
+        public Dictionary<string, ImgAdj> ImgAdjs { get; set; } = new Dictionary<string, ImgAdj>();   // logoL, logoR, wm1-3, wide, foot:<yol>
+        public List<ExtraImage> ExtraImages { get; set; } = new List<ExtraImage>();
+        public string MailHost { get; set; } = "";
+        public int MailPort { get; set; } = 587;
+        public bool MailSsl { get; set; } = true;
+        public string MailUser { get; set; } = "";
+        public string MailPassEnc { get; set; } = "";
+        public string MailFrom { get; set; } = "";
+        public string MailFromName { get; set; } = "";
+        public string MailSubject { get; set; } = "{ad} - Fiyat Teklifi";
+        public string MailBody { get; set; } = "Sayın yetkili,\r\n\r\n{ad} için hazırladığımız fiyat teklifimiz ekte yer almaktadır.\r\n\r\nİyi çalışmalar dileriz.";
+
+        public ImgAdj Adj(string id)
+        {
+            ImgAdj a;
+            if (!ImgAdjs.TryGetValue(id, out a)) { a = new ImgAdj(); ImgAdjs[id] = a; }
+            return a;
+        }
         public int DocKeyLength { get; set; } = 3;               // döküman linki için ürün kodunun ilk kaç hanesi (0 = tamamı)
         [System.Text.Json.Serialization.JsonIgnore] public string FormKind { get; set; } = "Kurumsal";
 

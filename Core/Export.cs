@@ -46,6 +46,11 @@ namespace TeklifApp.Core
     public static class XlsxWriter
     {
         // Stil indeksleri
+        public const int LHDR = 15, LCELL = 16, LCELL_R = 17;
+        /// <summary>Liste dışa aktarımında durum renkleri: (açık ton, tam renk) ARGB hex. Save öncesinde doldurulur.</summary>
+        public static List<Tuple<string, string>> RowColors = new List<Tuple<string, string>>();
+        /// <summary>k. durum rengi için stil: 0 = açık tonlu satır (sola), 1 = açık tonlu satır (sağa), 2 = durum hücresi (dolu, beyaz yazı)</summary>
+        public static int RowStyle(int k, int kind) { return 18 + 3 * k + kind; }
         public const int DEF = 0, HDR = 1, CELL_L = 2, CELL_C = 3, MONEY = 4, TITLE = 5, LABEL = 6, PCT = 7, BAND = 8, TOT = 9, NOTE = 10, IHDR = 11, PLAIN = 12, INT = 13, DATE = 14;
 
         static string Styles(string moneyFmt)
@@ -55,12 +60,12 @@ namespace TeklifApp.Core
             var sb = new StringBuilder();
             sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
             sb.Append("<numFmts count=\"2\"><numFmt numFmtId=\"164\" formatCode=\"" + SecurityElement.Escape(moneyFmt) + "\"/><numFmt numFmtId=\"165\" formatCode=\"0.##\"/></numFmts>");
-            sb.Append("<fonts count=\"7\">" + font(11, "FF000000", false) + font(7, "FF000000", true) + font(6.5, "FF000000", true) + font(8, "FF404040", true) +
-                      font(20, "FF404040", true) + font(9, "FF404040", true) + font(8, "FFFFFFFF", true) + "</fonts>");
-            sb.Append("<fills count=\"5\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>" +
+            sb.Append("<fonts count=\"9\">" + font(11, "FF000000", false) + font(7, "FF000000", true) + font(6.5, "FF000000", true) + font(8, "FF404040", true) +
+                      font(20, "FF404040", true) + font(9, "FF404040", true) + font(8, "FFFFFFFF", true) + font(10, "FF000000", false) + font(10, "FFFFFFFF", true) + "</fonts>");
+            sb.Append("<fills count=\"" + (5 + 2 * RowColors.Count) + "\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>" +
                       "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFD9D9D9\"/></patternFill></fill>" +
                       "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFA6A6A6\"/></patternFill></fill>" +
-                      "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF5A5A64\"/></patternFill></fill></fills>");
+                      "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF5A5A64\"/></patternFill></fill>" + ExtraFills() + "</fills>");
             sb.Append("<borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border>" +
                       "<border><left style=\"thin\"><color rgb=\"FF000000\"/></left><right style=\"thin\"><color rgb=\"FF000000\"/></right><top style=\"thin\"><color rgb=\"FF000000\"/></top><bottom style=\"thin\"><color rgb=\"FF000000\"/></bottom><diagonal/></border></borders>");
             sb.Append("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>");
@@ -81,8 +86,26 @@ namespace TeklifApp.Core
                 X(1,0,0,0,"left","center",false),            // 12 PLAIN
                 X(1,0,1,165,"center","center",false),        // 13 INT
                 X(3,0,1,14,"center","center",false) };       // 14 DATE
-            sb.Append("<cellXfs count=\"" + xf.Length + "\">" + string.Concat(xf) + "</cellXfs>");
+            var all = new List<string>(xf);
+            all.Add(X(8, 4, 1, 0, "center", "center", true));      // 15 LHDR
+            all.Add(X(7, 0, 1, 0, "left", "center", true));        // 16 LCELL
+            all.Add(X(7, 0, 1, 0, "right", "center", false));      // 17 LCELL_R
+            for (int k = 0; k < RowColors.Count; k++)
+            {
+                all.Add(X(7, 5 + 2 * k, 1, 0, "left", "center", true));
+                all.Add(X(7, 5 + 2 * k, 1, 0, "right", "center", false));
+                all.Add(X(8, 6 + 2 * k, 1, 0, "center", "center", true));
+            }
+            sb.Append("<cellXfs count=\"" + all.Count + "\">" + string.Concat(all) + "</cellXfs>");
             sb.Append("</styleSheet>");
+            return sb.ToString();
+        }
+
+        static string ExtraFills()
+        {
+            var sb = new StringBuilder();
+            foreach (var c in RowColors)
+                sb.Append("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"" + c.Item1 + "\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"" + c.Item2 + "\"/></patternFill></fill>");
             return sb.ToString();
         }
 
@@ -233,10 +256,16 @@ namespace TeklifApp.Core
         public static string Pdf(SheetModel m)
         {
             string path = Path.Combine(Desktop, SafeName(m.ProjeAdi) + "_" + DateTime.Now.ToString("dd.MM.yyyy_HH.mm") + ".pdf");
+            PdfTo(m, path);
+            return path;
+        }
+
+        /// <summary>Teklifi verilen yola PDF olarak yazar (e-posta eki için de kullanılır).</summary>
+        public static void PdfTo(SheetModel m, string path)
+        {
             var pages = SheetRenderer.RenderPdfPages(m);
             PdfWriter.Save(path, pages);
             foreach (var p in pages) p.Dispose();
-            return path;
         }
 
         /// <summary>Satırın görseli: ürün için önbellekten, özel ürün için seçilen dosyadan.</summary>
@@ -259,6 +288,9 @@ namespace TeklifApp.Core
             }
             catch { return null; }
         }
+
+        /// <summary>Teklifte gizlenen görseller Excel çıktısında da yer almaz.</summary>
+        static bool Vis(string id) { return App.Settings.Adj(id).Visible; }
 
         static byte[] ReadFile(string path, out string ext)
         {
@@ -314,7 +346,7 @@ namespace TeklifApp.Core
 
             setH(1, 52.5);
             sh.Merge(1, 1, 1, 2, null, XlsxWriter.CELL_C); sh.Merge(1, 3, 1, 8, m.CompanyText, XlsxWriter.LABEL); sh.Merge(1, 9, 1, 10, null, XlsxWriter.CELL_C);
-            string e1, e2; var lg1 = ReadFile(s.LeftLogo, out e1); var lg2 = ReadFile(s.RightLogo, out e2);
+            string e1 = null, e2 = null; var lg1 = Vis("logoL") ? ReadFile(s.LeftLogo, out e1) : null; var lg2 = Vis("logoR") ? ReadFile(s.RightLogo, out e2) : null; e1 = e1 ?? "png"; e2 = e2 ?? "png";
             AddImage(sh, lg1, e1, px[1] + 4, 4, px[3] - px[1] - 8, 52.5 * 96 / 72 - 8);
             AddImage(sh, lg2, e2, px[9] + 4, 4, px[11] - px[9] - 8, 52.5 * 96 / 72 - 8);
             setH(2, 41.25);
@@ -382,7 +414,7 @@ namespace TeklifApp.Core
             sh.Set(tr0, 15, new XF("SUM(P" + firstRow + ":P" + lastRow + ")", m.Isc), XlsxWriter.MONEY);
             sh.Set(tr0, 16, new XF("SUM(Q" + firstRow + ":Q" + lastRow + ")", m.Nihai), XlsxWriter.MONEY);
             sh.Set(tr0, 17, new XF("IF(Q" + tr0 + "=0,0,K" + tr0 + "/Q" + tr0 + "-1)", m.Kar), XlsxWriter.PCT);
-            string we; var wide = ReadFile(s.WideLogo, out we);
+            string we = null; var wide = Vis("wide") ? ReadFile(s.WideLogo, out we) : null; we = we ?? "png";
             AddImage(sh, wide, we, px[1] + 10, ry[tr0] + 4, px[10] - px[1] - 20, 20.25 * 3 * 96 / 72 - 8);
             int nr = tr0 + 3;
             setH(nr, 30.75); sh.Merge(nr, 1, nr, 10, m.L("note"), XlsxWriter.LABEL);
@@ -390,7 +422,7 @@ namespace TeklifApp.Core
             setH(nr + 1, Math.Max(81, 12 * (noteAll.Split('\n').Length + 1))); sh.Merge(nr + 1, 1, nr + 1, 10, noteAll, XlsxWriter.NOTE);
             setH(nr + 2, 3); for (int c = 1; c <= 10; c++) sh.Set(nr + 2, c, null, XlsxWriter.BAND);
             int fr = nr + 3; setH(fr, 45); sh.Merge(fr, 1, fr, 10, null, XlsxWriter.CELL_C);
-            var fimgs = s.FooterImages.Select(p => { string x; var dd = ReadFile(p, out x); return Tuple.Create(dd, x); }).Where(t => t.Item1 != null).ToList();
+            var fimgs = s.FooterImages.Where(p => Vis("foot:" + p)).Select(p => { string x; var dd = ReadFile(p, out x); return Tuple.Create(dd, x); }).Where(t => t.Item1 != null).ToList();
             if (fimgs.Count > 0)
             {
                 double slot = (px[11] - px[1] - 20) / fimgs.Count, hh = 45 * 96 / 72 - 8;

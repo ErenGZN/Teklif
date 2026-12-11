@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -50,7 +51,7 @@ namespace TeklifApp.Core
             var s = App.Settings;
             setH(1, 52.5);
             sh.Merge(1, 1, 1, 2, null, XlsxWriter.CELL_C); sh.Merge(1, 3, 1, 8, m.CompanyText, XlsxWriter.LABEL); sh.Merge(1, 9, 1, 10, null, XlsxWriter.CELL_C);
-            string e1, e2; var lg1 = ReadFile(s.LeftLogo, out e1); var lg2 = ReadFile(s.RightLogo, out e2);
+            string e1 = null, e2 = null; var lg1 = Vis("logoL") ? ReadFile(s.LeftLogo, out e1) : null; var lg2 = Vis("logoR") ? ReadFile(s.RightLogo, out e2) : null; e1 = e1 ?? "png"; e2 = e2 ?? "png";
             AddImage(sh, lg1, e1, px[1] + 4, 4, px[3] - px[1] - 8, 52.5 * 96 / 72 - 8);
             AddImage(sh, lg2, e2, px[9] + 4, 4, px[11] - px[9] - 8, 52.5 * 96 / 72 - 8);
             setH(2, 41.25);
@@ -80,7 +81,7 @@ namespace TeklifApp.Core
             setH(nr + 1, Math.Max(81, 12 * (noteAll.Split('\n').Length + 1))); sh.Merge(nr + 1, 1, nr + 1, 10, noteAll, XlsxWriter.NOTE);
             setH(nr + 2, 3); for (int c = 1; c <= 10; c++) sh.Set(nr + 2, c, null, XlsxWriter.BAND);
             int fr = nr + 3; setH(fr, 45); sh.Merge(fr, 1, fr, 10, band80 ? m.FormCode : null, XlsxWriter.CELL_C);
-            var fimgs = s.FooterImages.Select(p => { string x; var dd = ReadFile(p, out x); return Tuple.Create(dd, x); }).Where(t => t.Item1 != null).ToList();
+            var fimgs = s.FooterImages.Where(p => Vis("foot:" + p)).Select(p => { string x; var dd = ReadFile(p, out x); return Tuple.Create(dd, x); }).Where(t => t.Item1 != null).ToList();
             if (fimgs.Count > 0)
             {
                 double slot = (px[11] - px[1] - 20) / fimgs.Count, hh = 45 * 96 / 72 - 8;
@@ -152,7 +153,7 @@ namespace TeklifApp.Core
             sh.Set(tr0, 15, new XF("SUM(P" + first + ":P" + last + ")", m.Isc), XlsxWriter.MONEY);
             sh.Set(tr0, 16, new XF("SUM(Q" + first + ":Q" + last + ")", m.Nihai), XlsxWriter.MONEY);
             sh.Set(tr0, 17, new XF("IF(Q" + tr0 + "=0,0,K" + tr0 + "/Q" + tr0 + "-1)", m.Kar), XlsxWriter.PCT);
-            string we; var wide = ReadFile(App.Settings.WideLogo, out we);
+            string we = null; var wide = Vis("wide") ? ReadFile(App.Settings.WideLogo, out we) : null; we = we ?? "png";
             AddImage(sh, wide, we, px[1] + 10, ry[tr0] + 4, px[10] - px[1] - 20, 20.25 * 3 * 96 / 72 - 8);
             NoteFooter(sh, m, px, ry, tr0 + 3, setH, false);
             XlsxWriter.Save(path, new List<XSheet> { sh }, "\"" + (m.Cur == "TL" ? "₺" : m.Cur == "USD" ? "$" : "€") + "\"#,##0.00", m.NoBorders);
@@ -238,6 +239,111 @@ namespace TeklifApp.Core
             sh.Merge(t0, 1, t0 + 4, 4, null, XlsxWriter.CELL_C);
             NoteFooter(sh, m, px, ry, t0 + 5, setH, true);
             XlsxWriter.Save(path, new List<XSheet> { sh }, "\"" + (m.Cur == "TL" ? "₺" : m.Cur == "USD" ? "$" : "€") + "\"#,##0.00", m.NoBorders);
+            return path;
+        }
+    
+        // ------------------------------------------------------------------ TEKLİF LİSTESİ (Tekliflerim sekmesindeki liste)
+        static string Argb(Color c) { return "FF" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2"); }
+        static Color Tint(Color c, double t) { return Color.FromArgb((int)(c.R * t + 255 * (1 - t)), (int)(c.G * t + 255 * (1 - t)), (int)(c.B * t + 255 * (1 - t))); }
+
+        /// <summary>
+        /// Listelenen tüm teklifleri, Tekliflerim'deki başlıklar ve durum renkleriyle Excel'e aktarır.
+        /// rowColors: her satır için durum rengi (yoksa null); statusCol: durum sütununun indeksi; rightCols: sağa hizalı sütunlar.
+        /// </summary>
+        public static string ListExcel(string title, string info, string[] heads, float[] weights, List<string[]> rows, List<Color?> rowColors, int statusCol, int[] rightCols)
+        {
+            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Teklif_Listesi_" + DateTime.Now.ToString("dd.MM.yyyy_HH.mm") + ".xlsx");
+            var distinct = rowColors.Where(c => c.HasValue).Select(c => c.Value.ToArgb()).Distinct().ToList();
+            XlsxWriter.RowColors = distinct.Select(a => { var c = Color.FromArgb(a); return Tuple.Create(Argb(Tint(c, 0.22)), Argb(c)); }).ToList();
+            try
+            {
+                var sh = new XSheet { Name = "Teklif Listesi" };
+                for (int i = 0; i < heads.Length; i++) sh.ColWidth[i] = Math.Max(8, weights[i] * 1.7);
+                sh.RowHeight[1] = 34; sh.RowHeight[4] = 28;
+                sh.Merge(1, 0, 1, heads.Length - 1, title, XlsxWriter.TITLE);
+                sh.Set(2, 0, info, XlsxWriter.PLAIN);
+                for (int i = 0; i < heads.Length; i++) sh.Set(4, i, heads[i], XlsxWriter.LHDR);
+                for (int r = 0; r < rows.Count; r++)
+                {
+                    int rowNo = 5 + r; sh.RowHeight[rowNo] = 22;
+                    int k = rowColors[r].HasValue ? distinct.IndexOf(rowColors[r].Value.ToArgb()) : -1;
+                    for (int c = 0; c < heads.Length; c++)
+                    {
+                        bool right = rightCols.Contains(c);
+                        int st = k < 0 ? (right ? XlsxWriter.LCELL_R : XlsxWriter.LCELL) : (c == statusCol ? XlsxWriter.RowStyle(k, 2) : XlsxWriter.RowStyle(k, right ? 1 : 0));
+                        sh.Set(rowNo, c, rows[r][c], st);
+                    }
+                }
+                XlsxWriter.Save(path, new List<XSheet> { sh }, "#,##0.00", false);
+            }
+            finally { XlsxWriter.RowColors = new List<Tuple<string, string>>(); }
+            return path;
+        }
+
+        /// <summary>Aynı listeyi (başlıklar + durum renkleri) A4 yatay PDF olarak masaüstüne kaydeder.</summary>
+        public static string ListPdf(string title, string info, string[] heads, float[] weights, List<string[]> rows, List<Color?> rowColors, int statusCol, int[] rightCols)
+        {
+            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Teklif_Listesi_" + DateTime.Now.ToString("dd.MM.yyyy_HH.mm") + ".pdf");
+            const int PW = 1754, PH = 1240, M = 50;
+            float sum = weights.Sum(), tw = PW - 2 * M;
+            var xs = new float[heads.Length + 1]; xs[0] = M;
+            for (int i = 0; i < heads.Length; i++) xs[i + 1] = xs[i] + tw * weights[i] / sum;
+            var fTitle = new Font("Segoe UI", 26f, FontStyle.Bold, GraphicsUnit.Pixel);
+            var fInfo = new Font("Segoe UI", 15f, GraphicsUnit.Pixel);
+            var fHead = new Font("Segoe UI", 15f, FontStyle.Bold, GraphicsUnit.Pixel);
+            var fCell = new Font("Segoe UI", 15f, GraphicsUnit.Pixel);
+            var fBold = new Font("Segoe UI", 15f, FontStyle.Bold, GraphicsUnit.Pixel);
+            var pages = new List<Bitmap>();
+            Graphics g = null; Bitmap bmp = null; float y = 0;
+            Action newPage = () =>
+            {
+                if (g != null) g.Dispose();
+                bmp = new Bitmap(PW, PH); bmp.SetResolution(150, 150); pages.Add(bmp);
+                g = Graphics.FromImage(bmp); g.Clear(Color.White);
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                y = M;
+                if (pages.Count == 1)
+                {
+                    g.DrawString(title, fTitle, Brushes.Black, M, y); y += 42;
+                    g.DrawString(info, fInfo, Brushes.DimGray, M, y); y += 34;
+                }
+                using (var b = new SolidBrush(Color.FromArgb(0x5A, 0x5A, 0x64))) g.FillRectangle(b, M, y, tw, 40);
+                using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
+                    for (int i = 0; i < heads.Length; i++) g.DrawString(heads[i], fHead, Brushes.White, new RectangleF(xs[i] + 2, y, xs[i + 1] - xs[i] - 4, 40), sf);
+                y += 40;
+            };
+            newPage();
+            const float rh = 34;
+            for (int r = 0; r < rows.Count; r++)
+            {
+                if (y + rh > PH - M - 30) newPage();
+                Color? col = rowColors[r];
+                if (col.HasValue) using (var b = new SolidBrush(Tint(col.Value, 0.22))) g.FillRectangle(b, M, y, tw, rh);
+                for (int c = 0; c < heads.Length; c++)
+                {
+                    var rect = new RectangleF(xs[c] + 5, y, xs[c + 1] - xs[c] - 10, rh);
+                    bool right = rightCols.Contains(c);
+                    if (c == statusCol && col.HasValue && !string.IsNullOrEmpty(rows[r][c]))
+                    {
+                        using (var b = new SolidBrush(col.Value)) g.FillRectangle(b, xs[c], y, xs[c + 1] - xs[c], rh);
+                        using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+                            g.DrawString(rows[r][c], fBold, Brushes.White, new RectangleF(xs[c], y, xs[c + 1] - xs[c], rh), sf);
+                    }
+                    else using (var sf = new StringFormat { Alignment = right ? StringAlignment.Far : StringAlignment.Near, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+                        g.DrawString(rows[r][c], fCell, Brushes.Black, rect, sf);
+                }
+                using (var p = new Pen(Color.FromArgb(200, 200, 205), 1f)) g.DrawLine(p, M, y + rh, M + tw, y + rh);
+                y += rh;
+            }
+            if (g != null) g.Dispose();
+            for (int i = 0; i < pages.Count; i++)
+                using (var gg = Graphics.FromImage(pages[i]))
+                {
+                    gg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                    gg.DrawString((i + 1) + " / " + pages.Count, fInfo, Brushes.Gray, new RectangleF(0, PH - 40, PW, 24), new StringFormat { Alignment = StringAlignment.Center });
+                }
+            PdfWriter.Save(path, pages, 841.89, 595.28);       // A4 yatay
+            foreach (var p in pages) p.Dispose();
             return path;
         }
     }
