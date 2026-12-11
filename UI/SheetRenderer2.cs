@@ -17,12 +17,12 @@ namespace TeklifApp.UI
         static float[] Cum(float[] w) { var c = new float[w.Length + 1]; for (int i = 0; i < w.Length; i++) c[i + 1] = c[i] + w[i]; return c; }
 
         /// <summary>Satır 1 (logolar + adres) ve satır 2 (başlık + tarih). Dönüş: sonraki satırın y'si.</summary>
-        static float HeaderTop(Graphics g, SheetModel m, float[] cx)
+        static float HeaderTop(Graphics g, SheetModel m, RenderResult res, float[] cx)
         {
             var s = App.Settings; float y = 0;
             Box(g, new RectangleF(cx[0], y, cx[2] - cx[0], 70)); Box(g, new RectangleF(cx[2], y, cx[8] - cx[2], 70)); Box(g, new RectangleF(cx[8], y, cx[10] - cx[8], 70));
-            DrawFit(g, Load(s.LeftLogo), new RectangleF(cx[0] + 8, y + 6, cx[2] - cx[0] - 16, 58));
-            DrawFit(g, Load(s.RightLogo), new RectangleF(cx[8] + 8, y + 6, cx[10] - cx[8] - 16, 58));
+            DrawImg(g, res, "logoL", "Sol logo", s.LeftLogo, new RectangleF(cx[0] + 8, y + 6, cx[2] - cx[0] - 16, 58), -1f);
+            DrawImg(g, res, "logoR", "Sağ logo", s.RightLogo, new RectangleF(cx[8] + 8, y + 6, cx[10] - cx[8] - 16, 58), -1f);
             Txt(g, m.CompanyText, F(8), TextC, new RectangleF(cx[2], y, cx[8] - cx[2], 70), StringAlignment.Near, StringAlignment.Center, true, 8);
             y += 70;
             Box(g, new RectangleF(cx[0], y, cx[8] - cx[0], 55));
@@ -82,15 +82,9 @@ namespace TeklifApp.UI
 
             float fh = 62;
             Box(g, new RectangleF(cx[0], y, printW, fh));
-            var imgs = s.FooterImages.Select(Load).Where(i => i != null).ToList();
-            if (imgs.Count > 0)
-            {
-                float target = fh - 14, gap = 18;
-                var ws = imgs.Select(i => target * i.Width / i.Height).ToList();
-                float total = ws.Sum() + gap * (imgs.Count - 1), k = Math.Min(1f, (printW - 30) / total), x = (printW - total * k) / 2;
-                for (int i = 0; i < imgs.Count; i++) { float w = ws[i] * k; g.DrawImage(imgs[i], new RectangleF(x, y + (fh - target * k) / 2, w, target * k)); x += w + gap * k; }
-            }
-            else Txt(g, "(Alt görsel yok — tıklayıp ekleyin)", F(8, false), Color.Gray, new RectangleF(cx[0], y, printW, fh), StringAlignment.Center);
+            res.FooterTop = y;
+            if (!DrawFooterImages(g, res, cx[0], y, fh, printW) && s.FooterImages.Count == 0)
+                Txt(g, "(Alt görsel yok — Ayarlar > Görseller'den ekleyin)", F(8, false), Color.Gray, new RectangleF(cx[0], y, printW, fh), StringAlignment.Center);
             if (formCode && !string.IsNullOrEmpty(m.FormCode))
                 Txt(g, m.FormCode, F(6, false), Color.Black, new RectangleF(cx[0], y, printW, fh), StringAlignment.Far, StringAlignment.Far, false, 4);
             res.Hits.Add(new Hit { R = new RectangleF(cx[0], y, printW, fh), Id = "footer", Kind = "footer" });
@@ -111,7 +105,7 @@ namespace TeklifApp.UI
             g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 
-            float y = HeaderTop(g, m, cx);
+            float y = HeaderTop(g, m, res, cx);
             y = HeaderRows3(g, m, res, cx, y, false);
             res.Breaks.Add(y);
             // satır 6: boş ayraç (sadece yan çizgiler)
@@ -139,9 +133,9 @@ namespace TeklifApp.UI
             float bodyTop = y;
             using (var at = Alpha(s.WatermarkAlpha / 100f))
             {
-                DrawFit(g, Load(s.Watermark1), new RectangleF(cx[1] + 69, bodyTop + 8, cx[3] + 56 - (cx[1] + 69), 164), at);
-                DrawFit(g, Load(s.Watermark2), new RectangleF(cx[3] + 108, bodyTop + 8, cx[5] + 81 - (cx[3] + 108), 164), at);
-                DrawFit(g, Load(s.Watermark3), new RectangleF(cx[6] + 59, bodyTop + 8, cx[8] + 73 - (cx[6] + 59), 164), at);
+                DrawImg(g, res, "wm1", "Silik ikon 1", s.Watermark1, new RectangleF(cx[1] + 69, bodyTop + 8, cx[3] + 56 - (cx[1] + 69), 164), s.WatermarkAlpha / 100f);
+                DrawImg(g, res, "wm2", "Silik ikon 2", s.Watermark2, new RectangleF(cx[3] + 108, bodyTop + 8, cx[5] + 81 - (cx[3] + 108), 164), s.WatermarkAlpha / 100f);
+                DrawImg(g, res, "wm3", "Silik ikon 3", s.Watermark3, new RectangleF(cx[6] + 59, bodyTop + 8, cx[8] + 73 - (cx[6] + 59), 164), s.WatermarkAlpha / 100f);
             }
 
             Font fp = F(7);
@@ -192,11 +186,12 @@ namespace TeklifApp.UI
                 var rk = new RectangleF(ic[5], totTop, ic[6] - ic[5], th); Box(g, rk); Txt(g, U.Pct(m.Kar), F(9), TextC, rk, StringAlignment.Center, StringAlignment.Center, false, 0);
             }
             using (var at = Alpha(s.WideLogoAlpha / 100f))
-                DrawFit(g, Load(s.WideLogo), new RectangleF(cx[0] + 10, totTop + 22, printW - 20, 158), at);
+                DrawImg(g, res, "wide", "Not üstü silik logo", s.WideLogo, new RectangleF(cx[0] + 10, totTop + 22, printW - 20, 158), s.WideLogoAlpha / 100f);
             y = totTop + th * 3; res.Breaks.Add(y);
 
             y = DrawNoteFooter(g, m, res, cx, y, BandFill, false);
             res.Height = y + 1;
+            DrawExtras(g, res);
             return res;
         }
 
@@ -213,7 +208,7 @@ namespace TeklifApp.UI
             g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 
-            float y = HeaderTop(g, m, cx);
+            float y = HeaderTop(g, m, res, cx);
             y = HeaderRows3(g, m, res, cx, y, true);
             res.Breaks.Add(y);
 
@@ -226,9 +221,9 @@ namespace TeklifApp.UI
             float repH = 134 + 31 * 3;
             using (var at = Alpha(s.WatermarkAlpha / 100f))
             {
-                DrawFit(g, Load(s.Watermark1), new RectangleF(cx[1] + 37, repTop + 18, cx[3] + 5 - (cx[1] + 37), 175), at);
-                DrawFit(g, Load(s.Watermark2), new RectangleF(cx[3] + 76, repTop + 18, cx[5] + 34 - (cx[3] + 76), 175), at);
-                DrawFit(g, Load(s.Watermark3), new RectangleF(cx[6] + 8, repTop + 18, cx[7] + 63 - (cx[6] + 8), 175), at);
+                DrawImg(g, res, "wm1", "Silik ikon 1", s.Watermark1, new RectangleF(cx[1] + 37, repTop + 18, cx[3] + 5 - (cx[1] + 37), 175), s.WatermarkAlpha / 100f);
+                DrawImg(g, res, "wm2", "Silik ikon 2", s.Watermark2, new RectangleF(cx[3] + 76, repTop + 18, cx[5] + 34 - (cx[3] + 76), 175), s.WatermarkAlpha / 100f);
+                DrawImg(g, res, "wm3", "Silik ikon 3", s.Watermark3, new RectangleF(cx[6] + 8, repTop + 18, cx[7] + 63 - (cx[6] + 8), 175), s.WatermarkAlpha / 100f);
             }
             Box(g, new RectangleF(cx[0], y, printW, repH));
             Txt(g, m.Report, F(9), TextC, new RectangleF(cx[0], y, printW, repH), StringAlignment.Near, StringAlignment.Near, true, 8);
@@ -321,6 +316,7 @@ namespace TeklifApp.UI
 
             y = DrawNoteFooter(g, m, res, cx, y, grey, true);
             res.Height = y + 1;
+            DrawExtras(g, res);
             return res;
         }
     }

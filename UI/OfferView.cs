@@ -16,6 +16,8 @@ namespace TeklifApp.UI
     public class OfferView : UserControl
     {
         SheetCanvas canvas;
+        Button btnImgEdit, btnImgReset;
+        bool imgEdit;
         /// <summary>Kurumsal formda "Proje Adı", Online ve SSH formlarında "Firma Adı" zorunludur.</summary>
         static string NameLabel => App.IsKurumsal ? "Proje Adı" : "Firma Adı";
         Label lblInfo;
@@ -33,6 +35,12 @@ namespace TeklifApp.UI
             bar.Controls.Add(Theme.MakeButton("🖼  Görselleri Kaydet", (s, e) => SaveImages(), true));
             bar.Controls.Add(Theme.MakeButton("📥  Dökümanları İndir", (s, e) => SaveDocs(), true));
             bar.Controls.Add(Theme.MakeButton("🎞  Alt Görseller", (s, e) => EditFooter(), true));
+            // Logo/Görsel Düzenle ve Düzenlemeyi Bitir aynı düğmedir: aynı konumda metni değişir
+            btnImgEdit = Theme.MakeButton("🖼  Logo/Görsel Düzenle", (s, e) => ToggleImgEdit(), true);
+            bar.Controls.Add(btnImgEdit);
+            btnImgReset = Theme.MakeButton("↺  Konumları Sıfırla", (s, e) => { if (MessageBox.Show("Tüm logo ve görsellerin konum/boyut düzenlemeleri varsayılana dönsün mü?", "Sıfırla", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) canvas.ResetImagePositions(); }, true);
+            btnImgReset.Visible = false;
+            bar.Controls.Add(btnImgReset);
             bar.Controls.Add(Theme.MakeButton("🗑  Temizle", (s, e) => ClearAll(), true));
             chkNoLines = new CheckBox { Text = "Çizgileri kaldır", AutoSize = true, Margin = new Padding(8, 9, 0, 0), Checked = App.Offer.HideBorders };
             chkNoLines.CheckedChanged += (s, e) =>
@@ -195,6 +203,15 @@ namespace TeklifApp.UI
                 if (parts[1] != "0") System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(parts[0]) { UseShellExecute = true });
             }
             catch (Exception ex) { Cursor = Cursors.Default; MessageBox.Show(ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
+        void ToggleImgEdit()
+        {
+            imgEdit = !imgEdit;
+            canvas.ImageEdit = imgEdit;
+            btnImgEdit.Text = imgEdit ? "✔  Düzenlemeyi Bitir" : "🖼  Logo/Görsel Düzenle";
+            btnImgReset.Visible = imgEdit;
+            btnImgEdit.PerformLayout();
         }
 
         void EditFooter()

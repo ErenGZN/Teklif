@@ -248,6 +248,8 @@ namespace TeklifApp.UI
             if (App.IsKurumsal) { nl.Add("🏷 Fiyat Grupları"); pl.Add(PageGroups); nl.Add("🗂 Kategoriler"); pl.Add(PageCategories); }
             if (App.IsSsh) { nl.Add("📐 Kabuller (Kar Aralıkları)"); pl.Add(PageRanges); }
             nl.Add("🌐 Teklif Metinleri"); pl.Add(PageLabels);
+            nl.Add("🖼 Görseller"); pl.Add(PageImages);
+            nl.Add("✉ E-posta"); pl.Add(PageMail);
             nl.Add("👥 Kişiler"); pl.Add(PagePeople);
             nl.Add("🏷 Teklif Durumları"); pl.Add(PageStatuses);
             nl.Add("⏰ Görevler"); pl.Add(PageTasks);
@@ -564,6 +566,135 @@ namespace TeklifApp.UI
                 "\n\nUygulamayı kapatıp yeniden açın." +
                 (where.StartsWith("uygulama klasörü") ? "\nUygulama ağda ortak bir yerden çalıştırıldığı için diğer bilgisayarlar da otomatik olarak bu klasörü kullanacak." : "\nBu ayar yalnızca bu bilgisayar için geçerli; diğer bilgisayarlarda da aynı işlemi yapın."),
                 "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        // ---------------------------------------------------------- GÖRSELLER (görünürlük, yeni görsel ekleme)
+        Control PageImages()
+        {
+            var s = App.Settings;
+            var g = NewGrid(false);
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Görsel", ReadOnly = true, FillWeight = 24 });
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Dosya", ReadOnly = true, FillWeight = 32 });
+            g.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Göster", FillWeight = 8 });
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Opaklık % (boş = varsayılan)", FillWeight = 14 });
+            var anc = new DataGridViewComboBoxColumn { HeaderText = "Konum referansı (ek görsel)", FlatStyle = FlatStyle.Flat, FillWeight = 22 };
+            anc.Items.Add("Sayfa üstü"); anc.Items.Add("Alt şerit");
+            g.Columns.Add(anc);
+            var ids = new List<string>();
+
+            Action apply = () => { App.SaveSettings(); SheetRenderer.ClearImageCache(); App.Raise("settings"); };
+            Action fill = () =>
+            {
+                g.Rows.Clear(); ids.Clear();
+                Action<string, string, string, bool> add = (id, name, file, hasAlpha) =>
+                {
+                    var a = s.Adj(id);
+                    int ri = g.Rows.Add(name, file, a.Visible, hasAlpha && a.Alpha >= 0 ? a.Alpha.ToString() : "", null);
+                    g.Rows[ri].Cells[4].ReadOnly = true;
+                    if (!hasAlpha) g.Rows[ri].Cells[3].ReadOnly = true;
+                    ids.Add(id);
+                };
+                add("logoL", "Sol logo", s.LeftLogo, false); add("logoR", "Sağ logo", s.RightLogo, false);
+                add("wm1", "Silik ikon 1", s.Watermark1, true); add("wm2", "Silik ikon 2", s.Watermark2, true); add("wm3", "Silik ikon 3", s.Watermark3, true);
+                add("wide", "Not üstü silik logo", s.WideLogo, true);
+                foreach (var p in s.FooterImages) add("foot:" + p, "Alt şerit görseli", p, false);
+                foreach (var e in s.ExtraImages)
+                {
+                    int ri = g.Rows.Add("Ek: " + e.Name, e.Path, e.Visible, e.Alpha.ToString(), e.Anchor == "footer" ? "Alt şerit" : "Sayfa üstü");
+                    ids.Add("x:" + e.Id);
+                }
+            };
+            fill();
+
+            Action save = () =>
+            {
+                for (int i = 0; i < ids.Count && i < g.Rows.Count; i++)
+                {
+                    var row = g.Rows[i]; string id = ids[i];
+                    bool vis = row.Cells[2].Value is bool && (bool)row.Cells[2].Value;
+                    int alpha; bool has = int.TryParse(Convert.ToString(row.Cells[3].Value ?? "").Replace("%", "").Trim(), out alpha);
+                    if (has) alpha = Math.Max(0, Math.Min(100, alpha));
+                    if (id.StartsWith("x:"))
+                    {
+                        var ex = s.ExtraImages.FirstOrDefault(x => "x:" + x.Id == id);
+                        if (ex != null) { ex.Visible = vis; ex.Alpha = has ? alpha : 100; ex.Anchor = Convert.ToString(row.Cells[4].Value) == "Alt şerit" ? "footer" : "top"; }
+                    }
+                    else { var a = s.Adj(id); a.Visible = vis; a.Alpha = has && !row.Cells[3].ReadOnly ? alpha : -1; }
+                }
+                apply();
+                MessageBox.Show("Kaydedildi.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+
+            var bAdd = Theme.MakeButton("➕ Yeni görsel ekle", (a, e) =>
+            {
+                using (var d = new OpenFileDialog { Filter = "Görseller (PNG, JPG)|*.png;*.jpg;*.jpeg" })
+                    if (d.ShowDialog() == DialogResult.OK)
+                    {
+                        s.ExtraImages.Add(new ExtraImage { Name = Path.GetFileNameWithoutExtension(d.FileName), Path = Paths.Import(d.FileName) });
+                        apply(); fill();
+                        MessageBox.Show("Görsel eklendi. Teklif sekmesinde \"Logo/Görsel Düzenle\" ile istediğiniz yere sürükleyip boyutlandırın.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+            }, true);
+            var bDel = Theme.MakeButton("🗑 Seçili ek görseli sil", (a, e) =>
+            {
+                if (g.CurrentRow == null || g.CurrentRow.Index >= ids.Count || !ids[g.CurrentRow.Index].StartsWith("x:")) { MessageBox.Show("Sadece sonradan eklenen (Ek:) görseller silinir. Diğerlerini 'Göster' kutusundan gizleyebilirsiniz.", "Bilgi"); return; }
+                string id = ids[g.CurrentRow.Index];
+                s.ExtraImages.RemoveAll(x => "x:" + x.Id == id); apply(); fill();
+            }, true);
+            var bReset = Theme.MakeButton("↺ Seçili görselin konumunu sıfırla", (a, e) =>
+            {
+                if (g.CurrentRow == null || g.CurrentRow.Index >= ids.Count) return;
+                string id = ids[g.CurrentRow.Index];
+                if (id.StartsWith("x:")) { var ex = s.ExtraImages.FirstOrDefault(x => "x:" + x.Id == id); if (ex != null) { ex.X = 40; ex.Y = 40; ex.W = 120; ex.H = 120; } }
+                else { var ad = s.Adj(id); ad.Dx = ad.Dy = ad.Dw = ad.Dh = 0; }
+                apply();
+            }, true);
+            var bFoot = Theme.MakeButton("🎞 Alt şerit görsellerini düzenle...", (a, e) => { using (var d = new FooterDialog()) d.ShowDialog(this); fill(); apply(); }, true);
+            return Wrap(g, save, "Konum ve boyut, Teklif sekmesindeki \"Logo/Görsel Düzenle\" ile sürükleyerek ayarlanır. Burada görünürlük, opaklık ve yeni görsel eklenir.", bAdd, bDel, bReset, bFoot);
+        }
+
+        // ---------------------------------------------------------- E-POSTA (SMTP)
+        Control PageMail()
+        {
+            var s = App.Settings;
+            var p = new Panel { AutoScroll = true };
+            int y = 10;
+            Func<string, Control, int, Control> row = (label, ctl, h) =>
+            {
+                p.Controls.Add(new Label { Text = label, AutoSize = true, Location = new Point(8, y + 4), Font = Theme.UIBold });
+                ctl.Location = new Point(260, y); ctl.Width = 480; if (h > 0) ctl.Height = h;
+                p.Controls.Add(ctl); y += (h > 0 ? h : 26) + 10; return ctl;
+            };
+            var host = (TextBox)row("SMTP sunucusu (örn. smtp.firma.com)", new TextBox { Text = s.MailHost }, 0);
+            var port = (TextBox)row("Port (genelde 587 veya 465)", new TextBox { Text = s.MailPort.ToString() }, 0);
+            var ssl = new CheckBox { Text = "SSL/TLS kullan", AutoSize = true, Checked = s.MailSsl }; row("Güvenli bağlantı", ssl, 0);
+            var user = (TextBox)row("Kullanıcı adı (genelde e-posta adresi)", new TextBox { Text = s.MailUser }, 0);
+            var pass = (TextBox)row("Şifre (boş bırakılırsa değişmez)", new TextBox { UseSystemPasswordChar = true }, 0);
+            var from = (TextBox)row("Gönderen e-posta adresi", new TextBox { Text = s.MailFrom }, 0);
+            var fromName = (TextBox)row("Gönderen adı", new TextBox { Text = s.MailFromName }, 0);
+            var subject = (TextBox)row("Konu şablonu", new TextBox { Text = s.MailSubject }, 0);
+            var body = (TextBox)row("Mesaj şablonu", new TextBox { Text = s.MailBody, Multiline = true, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true }, 120);
+            p.Controls.Add(new Label { Text = "Şablonda kullanılabilir: {ad} (proje/firma adı), {tarih}, {tutar}, {no}. Şifre ayar dosyasında gizlenmiş olarak saklanır; Office 365/Gmail için uygulama şifresi gerekebilir.", AutoSize = false, Size = new Size(740, 40), Location = new Point(8, y), Tag = "sub" });
+            y += 48;
+
+            Action saveIt = () =>
+            {
+                int pt; s.MailHost = host.Text.Trim(); s.MailPort = int.TryParse(port.Text, out pt) ? pt : 587; s.MailSsl = ssl.Checked;
+                s.MailUser = user.Text.Trim(); if (pass.Text.Length > 0) { s.MailPassEnc = Secret.Protect(pass.Text); pass.Clear(); }
+                s.MailFrom = from.Text.Trim(); s.MailFromName = fromName.Text.Trim(); s.MailSubject = subject.Text; s.MailBody = body.Text;
+                App.SaveSettings();
+            };
+            var bSave = Theme.MakeButton("💾 Kaydet", (a, e) => { saveIt(); MessageBox.Show("Kaydedildi.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information); });
+            bSave.Location = new Point(260, y); p.Controls.Add(bSave);
+            var bTest = Theme.MakeButton("📨 Test e-postası gönder", async (a, e) =>
+            {
+                saveIt();
+                string to = string.IsNullOrWhiteSpace(s.MailFrom) ? s.MailUser : s.MailFrom;
+                try { await MailService.SendAsync(to, "", "Teklif uygulaması test e-postası", "Bu bir test e-postasıdır. E-posta ayarlarınız çalışıyor.", null); MessageBox.Show("Test e-postası gönderildi: " + to, "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+                catch (Exception ex) { MessageBox.Show("Gönderilemedi:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            }, true);
+            bTest.Location = new Point(380, y); p.Controls.Add(bTest);
+            return p;
         }
 
         // ---------------------------------------------------------- TEKLİF DURUMLARI (tüm formlar)

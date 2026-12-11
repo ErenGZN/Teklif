@@ -92,6 +92,14 @@ namespace TeklifApp.UI
                 "Ayarlar > Genel > Ortak veri klasörü: ağdaki bir klasör (örn. \\\\sunucu\\TeklifVeri) seçilir. Ayarlar, ürün/kur/maliyet verileri ve kayıtlı teklifler bu klasörde tutulur; uygulama ağda ortak bir yerden çalıştırılıyorsa tüm bilgisayarlar aynı verileri otomatik görür.",
                 "Aynı anda birden fazla bilgisayar kullanabilir: kayıtlar sırayla ve birbirini ezmeden yazılır, başka bilgisayarın değişiklikleri birkaç saniye içinde ekrana yansır. Çalışılan teklif, para birimi ve tema her bilgisayara özeldir.");
 
+            Card("🖼", "Logo / görsel düzenleme", Color.FromArgb(155, 187, 89),
+                "Teklif sekmesinde \"🖼 Logo/Görsel Düzenle\" butonuna basın: logolar, silik görseller, alt şerit görselleri ve ek görseller sürüklenerek taşınır, sağ alt köşeden boyutlandırılır (Ctrl: serbest oran). Düğme \"✔ Düzenlemeyi Bitir\"e dönüşür.",
+                "Ayarlar > Görseller: her görseli göster/gizle, opaklığını ayarla, yeni görsel ekle veya sil. Yerleşim ağdaki tüm bilgisayarlarda aynıdır ve PDF çıktısına yansır.");
+
+            Card("📋", "Liste çıktısı ve e-posta", Color.FromArgb(128, 100, 162),
+                "Tekliflerim'de \"Liste Excel\" ve \"Liste PDF\" listelenen (filtrelenmiş) tüm teklifleri aynı başlıklar ve durum renkleriyle aktarır.",
+                "\"Mail Gönder\": seçili teklifi alıcıyı ve mesajı belirterek PDF eki olarak gönderir. Önce Ayarlar > E-posta'dan SMTP bilgilerini girin.");
+
             Card("⏰", "Görevler (otomatik güncelleme)", Color.FromArgb(192, 80, 77),
                 "Ayarlar > Görevler: hangi verinin hangi aralıkta (dakika, saat, gün, hafta, ay) güncelleneceğini seçin ve \"Uygula\"ya basın.",
                 "Görevler Windows Görev Zamanlayıcı'ya kaydedilir; uygulama kapalı olsa bile arka planda çalışır (bilgisayarda oturumunuz açıkken). Sonuçlar Ayarlar > Görevler'deki günlükte görünür.");
@@ -168,6 +176,14 @@ namespace TeklifApp.UI
             Card("🌐", "Ağda ortak kullanım", Color.FromArgb(31, 111, 139),
                 "Ayarlar > Genel > Ortak veri klasörü: ağdaki bir klasör (örn. \\\\sunucu\\TeklifVeri) seçilir. Ayarlar, ürün/kur/maliyet verileri ve kayıtlı teklifler bu klasörde tutulur; uygulama ağda ortak bir yerden çalıştırılıyorsa tüm bilgisayarlar aynı verileri otomatik görür.",
                 "Aynı anda birden fazla bilgisayar kullanabilir: kayıtlar sırayla ve birbirini ezmeden yazılır, başka bilgisayarın değişiklikleri birkaç saniye içinde ekrana yansır. Çalışılan teklif, para birimi ve tema her bilgisayara özeldir.");
+
+            Card("🖼", "Logo / görsel düzenleme", Color.FromArgb(155, 187, 89),
+                "Teklif sekmesinde \"🖼 Logo/Görsel Düzenle\" butonuna basın: logolar, silik görseller, alt şerit görselleri ve ek görseller sürüklenerek taşınır, sağ alt köşeden boyutlandırılır (Ctrl: serbest oran). Düğme \"✔ Düzenlemeyi Bitir\"e dönüşür.",
+                "Ayarlar > Görseller: her görseli göster/gizle, opaklığını ayarla, yeni görsel ekle veya sil. Yerleşim ağdaki tüm bilgisayarlarda aynıdır ve PDF çıktısına yansır.");
+
+            Card("📋", "Liste çıktısı ve e-posta", Color.FromArgb(128, 100, 162),
+                "Tekliflerim'de \"Liste Excel\" ve \"Liste PDF\" listelenen (filtrelenmiş) tüm teklifleri aynı başlıklar ve durum renkleriyle aktarır.",
+                "\"Mail Gönder\": seçili teklifi alıcıyı ve mesajı belirterek PDF eki olarak gönderir. Önce Ayarlar > E-posta'dan SMTP bilgilerini girin.");
 
             Card("🗂", "Tekliflerim ve Kurlar", Color.FromArgb(128, 100, 162),
                 "Tekliflerim: kaydedilen teklifler, kayıt anındaki fiyat ve maliyetleriyle listelenir; tıklayınca Teklif görünümüyle açılır. Düzenle / Sil / PDF / Excel işlemleri buradadır. Her formun teklifleri ayrı tutulur.",

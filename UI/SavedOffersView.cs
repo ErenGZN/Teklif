@@ -39,6 +39,9 @@ namespace TeklifApp.UI
             bar.Controls.Add(Theme.MakeButton("🗑  Sil", (s, e) => Delete(), true));
             bar.Controls.Add(Theme.MakeButton("📄  PDF", async (s, e) => await Export(true), true));
             bar.Controls.Add(Theme.MakeButton("📊  Excel", async (s, e) => await Export(false), true));
+            bar.Controls.Add(Theme.MakeButton("📋  Liste Excel", (s, e) => ExportList(false), true));
+            bar.Controls.Add(Theme.MakeButton("📋  Liste PDF", (s, e) => ExportList(true), true));
+            bar.Controls.Add(Theme.MakeButton("✉  Mail Gönder", (s, e) => SendMail(), true));
 
             grid = new DataGridView
             {
@@ -121,6 +124,46 @@ namespace TeklifApp.UI
             }
             if (view.Count > 0) grid.CurrentCell = grid.Rows[0].Cells[0];
             ShowPreview();
+        }
+
+        string[] Cells(SavedOffer o)
+        {
+            var m = o.Sheet;
+            return new[] { o.UpdatedAt.ToString("dd.MM.yyyy HH:mm"), o.Status ?? "", m.ProjeAdi, m.ProjeNo, m.Musteri, m.SatisYoneticisi,
+                m.Cur == "TL" ? "₺" : m.Cur == "USD" ? "$" : "€", m.Lines.Count.ToString(), m.Money(m.Genel), m.Money(m.Nihai), U.Pct(m.Kar) };
+        }
+
+        /// <summary>Listelenen (filtrelenmiş) tüm teklifleri, ekrandaki başlıklar ve durum renkleriyle Excel veya PDF'e aktarır.</summary>
+        void ExportList(bool pdf)
+        {
+            if (view.Count == 0) { MessageBox.Show("Listede aktarılacak teklif yok.", "Bilgi"); return; }
+            try
+            {
+                bool[] vis = { true, true, true, App.IsKurumsal, App.IsKurumsal, true, true, true, true, true, true };
+                var cols = grid.Columns.Cast<DataGridViewColumn>().ToList();
+                var idx = Enumerable.Range(0, cols.Count).Where(i => i < vis.Length && vis[i]).ToList();
+                string[] heads = idx.Select(i => cols[i].HeaderText).ToArray();
+                float[] weights = idx.Select(i => cols[i].FillWeight).ToArray();
+                var rows = view.Select(o => { var c = Cells(o); return idx.Select(i => c[i]).ToArray(); }).ToList();
+                var colors = view.Select(o => StatusColor(o.Status)).ToList();
+                int statusCol = idx.IndexOf(1);
+                int[] right = new[] { 7, 8, 9, 10 }.Select(i => idx.IndexOf(i)).Where(i => i >= 0).ToArray();
+                string f = cmbStatus.SelectedItem as string ?? All, q = (txtSearch.Text ?? "").Trim();
+                string info = DateTime.Now.ToString("dd.MM.yyyy HH:mm") + "  —  " + view.Count + " teklif" + (f != All ? "  —  Durum: " + f : "") + (q != "" ? "  —  Arama: " + q : "");
+                string title = "Teklif Listesi — " + App.FormTitle(App.Form);
+                string path = pdf ? OfferExport.ListPdf(title, info, heads, weights, rows, colors, statusCol, right)
+                                  : OfferExport.ListExcel(title, info, heads, weights, rows, colors, statusCol, right);
+                MessageBox.Show("Liste masaüstüne kaydedildi:\n" + path, "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            catch (Exception ex) { MessageBox.Show("Liste aktarılamadı: " + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
+        void SendMail()
+        {
+            var o = Current;
+            if (o == null) { MessageBox.Show("Önce listeden bir teklif seçin.", "Bilgi"); return; }
+            using (var d = new MailDialog(o)) d.ShowDialog(this);
         }
 
         void ShowPreview()

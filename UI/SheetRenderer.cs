@@ -17,8 +17,19 @@ namespace TeklifApp.UI
         public string Text = "";
     }
 
+    /// <summary>Teklifteki bir görselin ekrandaki konumu (düzenleme modunda sürükleme/boyutlandırma için).</summary>
+    public class ImgHit
+    {
+        public string Id;        // logoL, logoR, wm1, wm2, wm3, wide, foot:<yol> veya x:<ek görsel id>
+        public string Name;
+        public RectangleF R;
+        public bool Extra;
+    }
+
     public class RenderResult
     {
+        public List<ImgHit> Imgs = new List<ImgHit>();
+        public float FooterTop;
         public float Width, Height, PrintWidth;
         public List<float> Breaks = new List<float>();
         public List<Hit> Hits = new List<Hit>();
@@ -104,6 +115,58 @@ namespace TeklifApp.UI
             else g.DrawImage(img, Rectangle.Round(dest), 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, attr);
         }
 
+        /// <summary>
+        /// Ayarlanabilir görsel: varsayılan kutu (def) üzerine kullanıcının kayma/boyut farkı uygulanır; gizliyse çizilmez.
+        /// Konumu RenderResult.Imgs'e eklenir (düzenleme modu için). defAlpha &lt; 0 ise opak çizilir.
+        /// </summary>
+        internal static void DrawImg(Graphics g, RenderResult res, string id, string name, string path, RectangleF def, float defAlpha)
+        {
+            var adj = App.Settings.Adj(id);
+            if (!adj.Visible) return;
+            var r = new RectangleF(def.X + adj.Dx, def.Y + adj.Dy, Math.Max(10, def.Width + adj.Dw), Math.Max(10, def.Height + adj.Dh));
+            float a = adj.Alpha >= 0 ? adj.Alpha / 100f : defAlpha;
+            var im = Load(path);
+            if (im != null)
+            {
+                if (a < 0 || a >= 0.999f) DrawFit(g, im, r);
+                else using (var at = Alpha(a)) DrawFit(g, im, r, at);
+            }
+            res.Imgs.Add(new ImgHit { Id = id, Name = name, R = r });
+        }
+
+        /// <summary>Ek görseller (Ayarlar > Görseller'den eklenen) en üstte çizilir.</summary>
+        internal static void DrawExtras(Graphics g, RenderResult res)
+        {
+            foreach (var e in App.Settings.ExtraImages)
+            {
+                if (!e.Visible) continue;
+                float oy = e.Anchor == "footer" ? res.FooterTop : 0;
+                var rc = new RectangleF(e.X, oy + e.Y, Math.Max(10, e.W), Math.Max(10, e.H));
+                var im = Load(e.Path);
+                float a = Math.Max(0, Math.Min(100, e.Alpha)) / 100f;
+                if (im != null) { if (a >= 0.999f) DrawFit(g, im, rc); else using (var at = Alpha(a)) DrawFit(g, im, rc, at); }
+                res.Imgs.Add(new ImgHit { Id = "x:" + e.Id, Name = e.Name, R = rc, Extra = true });
+            }
+        }
+
+        /// <summary>Alt şerit görselleri: görünür olanlar yan yana ortalanır. Hiç görsel çizilmediyse false.</summary>
+        internal static bool DrawFooterImages(Graphics g, RenderResult res, float x0, float y, float fh, float printW)
+        {
+            var paths = App.Settings.FooterImages.Where(p => App.Settings.Adj("foot:" + p).Visible && Load(p) != null).ToList();
+            if (paths.Count == 0) return false;
+            float target = fh - 14, gap = 18;
+            var ims = paths.Select(Load).ToList();
+            var ws = ims.Select(i => target * i.Width / i.Height).ToList();
+            float total = ws.Sum() + gap * (paths.Count - 1), k = Math.Min(1f, (printW - 30) / total), x = x0 + (printW - total * k) / 2;
+            for (int i = 0; i < paths.Count; i++)
+            {
+                float w = ws[i] * k;
+                DrawImg(g, res, "foot:" + paths[i], "Alt görsel: " + Path.GetFileName(paths[i]), paths[i], new RectangleF(x, y + (fh - target * k) / 2, w, target * k), -1f);
+                x += w + gap * k;
+            }
+            return true;
+        }
+
         internal static ImageAttributes Alpha(float a)
         {
             var ia = new ImageAttributes();
@@ -159,8 +222,8 @@ namespace TeklifApp.UI
             Box(g, new RectangleF(cx[0], y, cx[2] - cx[0], 70));
             Box(g, new RectangleF(cx[2], y, cx[8] - cx[2], 70));
             Box(g, new RectangleF(cx[8], y, cx[10] - cx[8], 70));
-            DrawFit(g, Load(s.LeftLogo), new RectangleF(cx[0] + 8, y + 6, cx[2] - cx[0] - 16, 58));
-            DrawFit(g, Load(s.RightLogo), new RectangleF(cx[8] + 8, y + 6, cx[10] - cx[8] - 16, 58));
+            DrawImg(g, res, "logoL", "Sol logo", s.LeftLogo, new RectangleF(cx[0] + 8, y + 6, cx[2] - cx[0] - 16, 58), -1f);
+            DrawImg(g, res, "logoR", "Sağ logo", s.RightLogo, new RectangleF(cx[8] + 8, y + 6, cx[10] - cx[8] - 16, 58), -1f);
             Txt(g, m.CompanyText, F(8), TextC, new RectangleF(cx[2], y, cx[8] - cx[2], 70), StringAlignment.Near, StringAlignment.Center, true, 8);
             y += 70;
 
@@ -182,9 +245,9 @@ namespace TeklifApp.UI
             float icTop = blockTop, icH = rh * 6 + 1 + 8.5f - 0;
             using (var at = Alpha(s.WatermarkAlpha / 100f))
             {
-                DrawFit(g, Load(s.Watermark1), new RectangleF(cx[1] + 61, icTop, 216, icH), at);
-                DrawFit(g, Load(s.Watermark2), new RectangleF(cx[3] + 100, icTop, cx[5] + 69 - (cx[3] + 100), icH), at);
-                DrawFit(g, Load(s.Watermark3), new RectangleF(cx[6] + 51, icTop, cx[8] + 65 - (cx[6] + 51), icH), at);
+                DrawImg(g, res, "wm1", "Silik ikon 1", s.Watermark1, new RectangleF(cx[1] + 61, icTop, 216, icH), s.WatermarkAlpha / 100f);
+                DrawImg(g, res, "wm2", "Silik ikon 2", s.Watermark2, new RectangleF(cx[3] + 100, icTop, cx[5] + 69 - (cx[3] + 100), icH), s.WatermarkAlpha / 100f);
+                DrawImg(g, res, "wm3", "Silik ikon 3", s.Watermark3, new RectangleF(cx[6] + 51, icTop, cx[8] + 65 - (cx[6] + 51), icH), s.WatermarkAlpha / 100f);
             }
             for (int i = 0; i < 6; i++)
             {
@@ -308,7 +371,7 @@ namespace TeklifApp.UI
             // silik geniş logo (Not alanının üstünde, yazdırılan alan genişliğinde)
             float wideTop = totTop + 22, wideH = 158;
             using (var at = Alpha(s.WideLogoAlpha / 100f))
-                DrawFit(g, Load(s.WideLogo), new RectangleF(cx[0] + 10, wideTop, printW - 20, wideH), at);
+                DrawImg(g, res, "wide", "Not üstü silik logo", s.WideLogo, new RectangleF(cx[0] + 10, wideTop, printW - 20, wideH), s.WideLogoAlpha / 100f);
             y = totTop + th * 3;
             res.Breaks.Add(y);
 
@@ -331,26 +394,14 @@ namespace TeklifApp.UI
             // ---------------- ALT GÖRSEL / İKON ŞERİDİ (satır 26) ----------------
             float fh = 62;
             Box(g, new RectangleF(cx[0], y, printW, fh));
-            var imgs = s.FooterImages.Select(Load).Where(i => i != null).ToList();
-            if (imgs.Count > 0)
-            {
-                float target = fh - 14, gap = 18;
-                var ws = imgs.Select(i => target * i.Width / i.Height).ToList();
-                float total = ws.Sum() + gap * (imgs.Count - 1);
-                float k = Math.Min(1f, (printW - 30) / total);
-                float x = (printW - total * k) / 2;
-                for (int i = 0; i < imgs.Count; i++)
-                {
-                    float w = ws[i] * k;
-                    g.DrawImage(imgs[i], new RectangleF(x, y + (fh - target * k) / 2, w, target * k));
-                    x += w + gap * k;
-                }
-            }
-            else Txt(g, "(Alt görsel yok — tıklayıp ekleyin)", F(8, false), Color.Gray, new RectangleF(cx[0], y, printW, fh), StringAlignment.Center);
+            res.FooterTop = y;
+            if (!DrawFooterImages(g, res, cx[0], y, fh, printW) && s.FooterImages.Count == 0)
+                Txt(g, "(Alt görsel yok — Ayarlar > Görseller'den ekleyin)", F(8, false), Color.Gray, new RectangleF(cx[0], y, printW, fh), StringAlignment.Center);
             res.Hits.Add(new Hit { R = new RectangleF(cx[0], y, printW, fh), Id = "footer", Kind = "footer" });
             y += fh;
             res.Breaks.Add(y);
             res.Height = y + 1;
+            DrawExtras(g, res);
             return res;
         }
 
