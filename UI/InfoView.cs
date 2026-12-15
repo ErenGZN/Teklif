@@ -100,6 +100,10 @@ namespace TeklifApp.UI
                 "Tekliflerim'de \"Liste Excel\" ve \"Liste PDF\" listelenen (filtrelenmiş) tüm teklifleri aynı başlıklar ve durum renkleriyle aktarır.",
                 "\"Mail Gönder\": seçili teklifi alıcıyı ve mesajı belirterek PDF eki olarak gönderir. Önce Ayarlar > E-posta'dan SMTP bilgilerini girin.");
 
+            Card("%", "Toplu iskonto", Color.FromArgb(247, 150, 70),
+                "Teklif sekmesinin üstündeki \"Toplu iskonto %\" alanına oranı yazıp \"Tümüne Uygula\"ya basın: tüm ürün satırlarının iskonto oranı (SSH formunda bayi iskontosu) otomatik dolar.",
+                "Sonrasında istediğiniz satırın iskontosunu tek tek değiştirebilirsiniz. Sonradan eklenen ürünler için \"Tümüne Uygula\"ya tekrar basın. Uygularken tek tek girilmiş iskontolar varsa onay sorulur.");
+
             Card("⏰", "Görevler (otomatik güncelleme)", Color.FromArgb(192, 80, 77),
                 "Ayarlar > Görevler: hangi verinin hangi aralıkta (dakika, saat, gün, hafta, ay) güncelleneceğini seçin ve \"Uygula\"ya basın.",
                 "Görevler Windows Görev Zamanlayıcı'ya kaydedilir; uygulama kapalı olsa bile arka planda çalışır (bilgisayarda oturumunuz açıkken). Sonuçlar Ayarlar > Görevler'deki günlükte görünür.");
@@ -184,6 +188,10 @@ namespace TeklifApp.UI
             Card("📋", "Liste çıktısı ve e-posta", Color.FromArgb(128, 100, 162),
                 "Tekliflerim'de \"Liste Excel\" ve \"Liste PDF\" listelenen (filtrelenmiş) tüm teklifleri aynı başlıklar ve durum renkleriyle aktarır.",
                 "\"Mail Gönder\": seçili teklifi alıcıyı ve mesajı belirterek PDF eki olarak gönderir. Önce Ayarlar > E-posta'dan SMTP bilgilerini girin.");
+
+            Card("%", "Toplu iskonto", Color.FromArgb(247, 150, 70),
+                "Teklif sekmesinin üstündeki \"Toplu iskonto %\" alanına oranı yazıp \"Tümüne Uygula\"ya basın: tüm ürün satırlarının iskonto oranı (SSH formunda bayi iskontosu) otomatik dolar.",
+                "Sonrasında istediğiniz satırın iskontosunu tek tek değiştirebilirsiniz. Sonradan eklenen ürünler için \"Tümüne Uygula\"ya tekrar basın. Uygularken tek tek girilmiş iskontolar varsa onay sorulur.");
 
             Card("🗂", "Tekliflerim ve Kurlar", Color.FromArgb(128, 100, 162),
                 "Tekliflerim: kaydedilen teklifler, kayıt anındaki fiyat ve maliyetleriyle listelenir; tıklayınca Teklif görünümüyle açılır. Düzenle / Sil / PDF / Excel işlemleri buradadır. Her formun teklifleri ayrı tutulur.",

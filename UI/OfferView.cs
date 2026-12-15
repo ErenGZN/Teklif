@@ -17,6 +17,7 @@ namespace TeklifApp.UI
     {
         SheetCanvas canvas;
         Button btnImgEdit, btnImgReset;
+        NumericUpDown numBulk;
         bool imgEdit;
         /// <summary>Kurumsal formda "Proje Adı", Online ve SSH formlarında "Firma Adı" zorunludur.</summary>
         static string NameLabel => App.IsKurumsal ? "Proje Adı" : "Firma Adı";
@@ -42,6 +43,11 @@ namespace TeklifApp.UI
             btnImgReset.Visible = false;
             bar.Controls.Add(btnImgReset);
             bar.Controls.Add(Theme.MakeButton("🗑  Temizle", (s, e) => ClearAll(), true));
+            // Toplu iskonto: girilen oran tüm ürün satırlarının iskontosunu doldurur; sonrasında satırlar tek tek yine değiştirilebilir
+            bar.Controls.Add(new Label { Text = App.IsSsh ? "Toplu bayi iskontosu %" : "Toplu iskonto %", AutoSize = true, Margin = new Padding(14, 9, 4, 0), Font = Theme.UIBold });
+            numBulk = new NumericUpDown { DecimalPlaces = 2, Minimum = 0, Maximum = 100, Width = 72, Margin = new Padding(0, 6, 6, 0), Value = (decimal)Math.Max(0, Math.Min(100, App.Offer.BulkDiscount * 100)) };
+            bar.Controls.Add(numBulk);
+            bar.Controls.Add(Theme.MakeButton("Tümüne Uygula", (s, e) => ApplyBulkDiscount(), true));
             chkNoLines = new CheckBox { Text = "Çizgileri kaldır", AutoSize = true, Margin = new Padding(8, 9, 0, 0), Checked = App.Offer.HideBorders };
             chkNoLines.CheckedChanged += (s, e) =>
             {
@@ -212,6 +218,22 @@ namespace TeklifApp.UI
             btnImgEdit.Text = imgEdit ? "✔  Düzenlemeyi Bitir" : "🖼  Logo/Görsel Düzenle";
             btnImgReset.Visible = imgEdit;
             btnImgEdit.PerformLayout();
+        }
+
+        /// <summary>Toplu iskonto: tekliftekilerin (özel ürünler dahil) tüm satırlarının iskonto oranını girilen orana ayarlar.</summary>
+        void ApplyBulkDiscount()
+        {
+            double d = (double)numBulk.Value / 100.0;
+            var m = SheetModel.FromLive();
+            if (m.Lines.Count == 0) { MessageBox.Show("Teklifte ürün yok. Önce Ürünler sekmesinden ürün seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            bool differs = m.Lines.Any(l => Math.Abs(l.Discount - d) > 0.00001 && l.Discount > 0);
+            if (differs && MessageBox.Show("Tek tek girdiğiniz iskontolar da %" + (d * 100).ToString("0.##", U.TR) + " olarak değiştirilecek. Devam edilsin mi?",
+                "Toplu iskonto", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            foreach (var kv in App.Offer.Lines.Where(x => x.Value.Selected))
+                foreach (int g in (App.IsKurumsal ? kv.Value.EffGroups() : new List<int> { 0 })) kv.Value.Get(g).Discount = d;
+            foreach (var c in App.Offer.Custom) c.Discount = d;
+            App.Offer.BulkDiscount = d;
+            App.SaveOffer(); App.Raise("offer");
         }
 
         void EditFooter()
