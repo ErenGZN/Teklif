@@ -23,7 +23,7 @@ namespace TeklifApp.Core
 
         static string Compute()
         {
-            System.Version best = new System.Version(1, 6, 0);
+            System.Version best = new System.Version(1, 6, 1);
             try
             {
                 var a = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version;

@@ -92,6 +92,7 @@ namespace TeklifApp.Core
         public string NoteOverride { get; set; } = null;     // ESKİ alan (yüklemede Notes'a taşınır)
         public Dictionary<string, string> Notes { get; set; } = new Dictionary<string, string>();
         public bool HideBorders { get; set; } = false;
+        public double BulkDiscount { get; set; } = 0;        // son girilen toplu iskonto oranı (0.1 = %10)
         public string LastPageText { get; set; } = null;
         public string EditingId { get; set; } = null;
         public string Report { get; set; } = "";             // SSH: teknik servis raporu metni
